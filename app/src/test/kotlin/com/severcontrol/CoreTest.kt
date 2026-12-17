@@ -71,3 +71,23 @@ class CoreTest {
         try { AddonManifest.parse("""{"id":"../evil","name":"x","version":"1"}"""); fail() } catch (_: IllegalArgumentException) {}
     }
 }
+
+class TofuTest {
+    private class Mem : com.severcontrol.files.KnownHosts {
+        val m = mutableMapOf<String, String>()
+        override fun get(hostPort: String) = m[hostPort]
+        override fun put(hostPort: String, fingerprint: String) { m[hostPort] = fingerprint }
+        override fun remove(hostPort: String) { m.remove(hostPort) }
+        override fun all() = m.toMap()
+    }
+    private fun key(): java.security.PublicKey = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair().public
+
+    @Test fun trustsFirstThenRejectsChange() {
+        val store = Mem(); val v = com.severcontrol.files.TofuVerifier(store)
+        val k1 = key(); val k2 = key()
+        assertTrue(v.verify("h", 22, k1)); assertTrue(v.verify("h", 22, k1))
+        try { v.verify("h", 22, k2); fail() } catch (e: com.severcontrol.files.HostKeyChanged) { assertTrue(e.message!!.contains("changed")) }
+        assertTrue(v.verify("other", 22, k2))              // different host is independent
+        store.remove("h:22"); assertTrue(v.verify("h", 22, k2))   // forgetting allows re-trust
+    }
+}

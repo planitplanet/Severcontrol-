@@ -103,6 +103,7 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
     val addons by vm.installedAddons.collectAsState()
     val cmds by vm.commands.collectAsState()
     val log by vm.addonLog.collectAsState()
+    val hosts by vm.sshHosts.collectAsState()
     var repo by remember { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<ServerConfig?>(null) }
 
@@ -117,6 +118,14 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
         }
         item { OutlinedButton(onAdd) { Icon(Icons.Default.Add, null); Text("Add server") } }
 
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("SSH hosts", style = MaterialTheme.typography.titleMedium)
+            Text("Host keys are saved the first time you connect. A changed key is refused until you forget it here.", style = MaterialTheme.typography.labelSmall) }
+        items(hosts.entries.toList(), key = { it.key }) { h ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(h.key); Text(h.value, style = MaterialTheme.typography.labelSmall) }
+                TextButton({ vm.forgetHost(h.key) }) { Text("Forget") }
+            }
+        }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Updates", style = MaterialTheme.typography.titleMedium) }
         item {
             Text("Version ${BuildConfig.VERSION_NAME} · ${BuildConfig.UPDATE_REPO}", style = MaterialTheme.typography.labelSmall)

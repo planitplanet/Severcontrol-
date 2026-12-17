@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.FileMode
-import net.schmizz.sshj.transport.verification.PromiscuousVerifier
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -23,7 +22,7 @@ internal fun shq(s: String) = "'" + s.replace("'", "'\\''") + "'"
 internal fun join(dir: String, name: String) = if (dir.endsWith("/")) dir + name else "$dir/$name"
 
 /** One SSH connection to a node (or guest), used for SFTP and for `pct` commands. */
-class SshConnection(private val host: String, private val user: String, private val password: String) {
+class SshConnection(private val host: String, private val user: String, private val password: String, private val verifier: net.schmizz.sshj.transport.verification.HostKeyVerifier) {
     init {
         java.security.Security.removeProvider("BC")
         java.security.Security.insertProviderAt(org.bouncycastle.jce.provider.BouncyCastleProvider(), 1)
@@ -31,8 +30,7 @@ class SshConnection(private val host: String, private val user: String, private 
 
     suspend fun <T> use(block: (SSHClient) -> T): T = withContext(Dispatchers.IO) {
         SSHClient().use { ssh ->
-            // TODO: replace with trust-on-first-use host key pinning.
-            ssh.addHostKeyVerifier(PromiscuousVerifier())
+            ssh.addHostKeyVerifier(verifier)
             ssh.connectTimeout = 5000
             ssh.connect(host)
             ssh.authPassword(user, password)

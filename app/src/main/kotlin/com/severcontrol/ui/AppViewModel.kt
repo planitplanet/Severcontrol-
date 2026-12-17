@@ -69,6 +69,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- files ----
+    val knownHosts = PrefsKnownHosts(app)
+    private val tofu = TofuVerifier(knownHosts)
+    val sshHosts = MutableStateFlow(knownHosts.all())
+    fun forgetHost(id: String) { knownHosts.remove(id); sshHosts.value = knownHosts.all() }
     val fileSource = MutableStateFlow<FileSource?>(null)
     val filePath = MutableStateFlow("/")
     val entries = MutableStateFlow<List<FileEntry>>(emptyList())
@@ -94,9 +98,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b = be()
         files = when (s) {
             FileSource.PveStorage -> PveStorageFiles(b as PveBackend, resources.value.firstOrNull { it.kind == "node" }?.name ?: "")
-            FileSource.NodeShell -> SftpFiles(SshConnection(host(c), c.sshUser, c.sshPassword))
-            is FileSource.Lxc -> LxcFiles(SshConnection(host(c), c.sshUser, c.sshPassword), s.vmid)
-            is FileSource.GuestSftp -> SftpFiles(SshConnection(s.host, c.sshUser, c.sshPassword))
+            FileSource.NodeShell -> SftpFiles(SshConnection(host(c), c.sshUser, c.sshPassword, tofu))
+            is FileSource.Lxc -> LxcFiles(SshConnection(host(c), c.sshUser, c.sshPassword, tofu), s.vmid)
+            is FileSource.GuestSftp -> SftpFiles(SshConnection(s.host, c.sshUser, c.sshPassword, tofu))
             FileSource.Nas -> when (b) {
                 is TrueNasBackend -> NasFiles { b.listDir(it.ifEmpty { "/mnt" }) }
                 is SynologyBackend -> NasFiles { b.listDir(it) }
