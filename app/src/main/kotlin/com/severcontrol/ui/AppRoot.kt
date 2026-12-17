@@ -1,0 +1,70 @@
+package com.severcontrol.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    DASHBOARD("Dashboard", Icons.Default.Dashboard),
+    GUESTS("VMs & CTs", Icons.Default.ViewList),
+    TASKS("Tasks", Icons.Default.ListAlt),
+    FILES("Files", Icons.Default.Folder),
+    SETTINGS("Settings", Icons.Default.Settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppRoot(vm: AppViewModel) {
+    val servers by vm.servers.collectAsState()
+    val activeId by vm.activeId.collectAsState()
+    val loading by vm.loading.collectAsState()
+    val message by vm.message.collectAsState()
+    var tab by remember { mutableStateOf(Tab.DASHBOARD) }
+    var editing by remember { mutableStateOf<com.severcontrol.data.ServerConfig?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(message) { message?.let { snack.showSnackbar(it); vm.toast(null) } }
+
+    if (adding || editing != null || servers.isEmpty()) {
+        ServerForm(vm, editing, onClose = { adding = false; editing = null }, canCancel = servers.isNotEmpty())
+        return
+    }
+    val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
+    var menu by remember { mutableStateOf(false) }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    TextButton(onClick = { menu = true }) { Text(active.name); Icon(Icons.Default.ArrowDropDown, null) }
+                    DropdownMenu(menu, { menu = false }) {
+                        servers.forEach { s -> DropdownMenuItem({ Text("${s.name} · ${s.type.label}") }, { menu = false; vm.select(s.id) }) }
+                    }
+                },
+                actions = { IconButton(vm::refresh) { Icon(Icons.Default.Refresh, "Refresh") } },
+            )
+        },
+        bottomBar = {
+            NavigationBar { Tab.entries.forEach { t ->
+                NavigationBarItem(tab == t, { tab = t }, { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
+            } }
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when (tab) {
+                Tab.DASHBOARD -> DashboardScreen(vm)
+                Tab.GUESTS -> GuestsScreen(vm)
+                Tab.TASKS -> TasksScreen(vm)
+                Tab.FILES -> FilesScreen(vm)
+                Tab.SETTINGS -> SettingsScreen(vm, onAdd = { adding = true }, onEdit = { editing = it })
+            }
+        }
+    }
+}
