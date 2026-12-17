@@ -62,7 +62,7 @@ class RfbTest {
         assertEquals("RFB 003.008\n", String(sent[0])); assertArrayEquals(byteArrayOf(2), sent[1])
         assertArrayEquals(RfbClient.encryptChallenge(challenge, "secret"), sent[2]); assertArrayEquals(byteArrayOf(1), sent[3])
         client.key(true, 0x61); assertArrayEquals(byteArrayOf(4, 1, 0, 0, 0, 0, 0, 0x61), sent.last())
-        client.pointer(5, 7, 1); assertArrayEquals(byteArrayOf(5, 1, 0, 5, 0, 7), sent.last())
+        client.pointer(9, 9, 1); assertArrayEquals(byteArrayOf(5, 1, 0, 1, 0, 1), sent.last())  // clamped to the 2x2 framebuffer
         client.stop()
     }
 
