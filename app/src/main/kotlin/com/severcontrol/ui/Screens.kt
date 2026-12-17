@@ -128,6 +128,8 @@ fun FilesScreen(vm: AppViewModel) {
     var pending by remember { mutableStateOf<FileEntry?>(null) }
     var del by remember { mutableStateOf<FileEntry?>(null) }
     var newDir by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<FileEntry?>(null) }
+    val text by vm.textFile.collectAsState()
     val saver = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("*/*")) { u -> u?.let { pending?.let { e -> vm.download(e, u) } } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
@@ -138,6 +140,7 @@ fun FilesScreen(vm: AppViewModel) {
             OutlinedButton({ menu = true }) { Text(src?.label ?: "Choose location"); Icon(Icons.Default.ArrowDropDown, null) }
             DropdownMenu(menu, { menu = false }) { vm.sourcesFor().forEach { s -> DropdownMenuItem({ Text(s.label) }, { menu = false; vm.openSource(s) }) } }
             Spacer(Modifier.weight(1f))
+            if (src != null) IconButton(vm::refreshFiles) { Icon(Icons.Default.Refresh, "Refresh files") }
             if (src != null && vm.canWrite) {
                 IconButton({ newDir = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
                 IconButton({ picker.launch(arrayOf("*/*")) }) { Icon(Icons.Default.Upload, "Upload") }
@@ -154,8 +157,10 @@ fun FilesScreen(vm: AppViewModel) {
                     supportingContent = { if (!e.isDir) Text(fmtBytes(e.size)) },
                     leadingContent = { Icon(if (e.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
                     trailingContent = { Row {
-                        if (!e.isDir) IconButton({ pending = e; saver.launch(e.name) }) { Icon(Icons.Default.Download, "Download") }
-                        IconButton({ del = e }) { Icon(Icons.Default.Delete, "Delete") }
+                        if (!e.isDir && vm.canWrite) IconButton({ vm.openText(e) }) { Icon(Icons.Default.Edit, "View or edit") }
+                        if (!e.isDir && src !is FileSource.PveStorage) IconButton({ pending = e; saver.launch(e.name) }) { Icon(Icons.Default.Download, "Download") }
+                        if (vm.canWrite) IconButton({ renaming = e }) { Icon(Icons.Default.DriveFileRenameOutline, "Rename") }
+                        if (vm.canWrite || src is FileSource.PveStorage) IconButton({ del = e }) { Icon(Icons.Default.Delete, "Delete") }
                     } },
                     modifier = Modifier.clickable(enabled = e.isDir) { vm.cd(e.path) },
                 )
@@ -167,4 +172,14 @@ fun FilesScreen(vm: AppViewModel) {
     if (newDir) { var n by remember { mutableStateOf("") }
         AlertDialog({ newDir = false }, title = { Text("New folder") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
             confirmButton = { TextButton({ if (n.isNotBlank()) vm.mkdir(n.trim()); newDir = false }) { Text("Create") } }) }
+
+    renaming?.let { e -> var n by remember(e) { mutableStateOf(e.name) }
+        AlertDialog({ renaming = null }, title = { Text("Rename") }, text = { OutlinedTextField(n, { n = it }, singleLine = true) },
+            confirmButton = { TextButton({ if (n.isNotBlank() && '/' !in n) vm.rename(e, n.trim()); renaming = null }) { Text("Rename") } },
+            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } }) }
+    text?.let { (e, content) -> var t by remember(e) { mutableStateOf(content) }
+        AlertDialog({ vm.closeText() }, title = { Text(e.name) },
+            text = { OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 420.dp), textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)) },
+            confirmButton = { TextButton({ vm.saveText(e, t) }) { Text("Save") } },
+            dismissButton = { TextButton({ vm.closeText() }) { Text("Close") } }) }
 }

@@ -16,7 +16,11 @@ interface FileBackend {
     suspend fun upload(dir: String, name: String, input: InputStream)
     suspend fun delete(path: String)
     suspend fun mkdir(path: String)
+    suspend fun rename(path: String, newName: String)
 }
+
+/** Parent of an absolute path; "/" stays "/". */
+fun parentPath(p: String): String { val t = p.trimEnd('/'); val i = t.lastIndexOf('/'); return if (i <= 0) "/" else t.substring(0, i) }
 
 internal fun shq(s: String) = "'" + s.replace("'", "'\\''") + "'"
 internal fun join(dir: String, name: String) = if (dir.endsWith("/")) dir + name else "$dir/$name"
@@ -61,6 +65,7 @@ class SftpFiles(private val ssh: SshConnection) : FileBackend {
         c.newSFTPClient().use { s -> if (s.stat(path).type == FileMode.Type.DIRECTORY) s.rmdir(path) else s.rm(path) }
     }
     override suspend fun mkdir(path: String) = ssh.use { c -> c.newSFTPClient().use { it.mkdirs(path) } }
+    override suspend fun rename(path: String, newName: String) = ssh.use { c -> c.newSFTPClient().use { it.rename(path, join(path.substringBeforeLast('/', "/").ifEmpty { "/" }, newName)) } }
 }
 
 /** LXC containers have no SFTP; everything goes through `pct exec` on the node. */
@@ -95,6 +100,7 @@ class LxcFiles(private val ssh: SshConnection, private val vmid: Int) : FileBack
     }
     override suspend fun delete(path: String) = ssh.use { c -> c.run(pct("rm -rf ${shq(path)}")); Unit }
     override suspend fun mkdir(path: String) = ssh.use { c -> c.run(pct("mkdir -p ${shq(path)}")); Unit }
+    override suspend fun rename(path: String, newName: String) = ssh.use { c -> c.run(pct("mv ${shq(path)} ${shq(join(path.substringBeforeLast('/', "/").ifEmpty { "/" }, newName))}")); Unit }
 }
 
 /** Proxmox storage contents (ISOs, backups, templates) through the API; "/" lists storages. */
@@ -114,6 +120,7 @@ class PveStorageFiles(private val pve: PveBackend, private val node: String) : F
         val p = path.trim('/'); pve.deleteVolume(node, p.substringBefore('/'), p.substringAfter('/'))
     }
     override suspend fun mkdir(path: String) { throw UnsupportedOperationException() }
+    override suspend fun rename(path: String, newName: String) { throw UnsupportedOperationException() }
 }
 
 class NasFiles(private val ls: suspend (String) -> List<FileEntry>) : FileBackend {
@@ -123,4 +130,5 @@ class NasFiles(private val ls: suspend (String) -> List<FileEntry>) : FileBacken
     override suspend fun upload(dir: String, name: String, input: InputStream) { throw UnsupportedOperationException() }
     override suspend fun delete(path: String) { throw UnsupportedOperationException() }
     override suspend fun mkdir(path: String) { throw UnsupportedOperationException() }
+    override suspend fun rename(path: String, newName: String) { throw UnsupportedOperationException() }
 }

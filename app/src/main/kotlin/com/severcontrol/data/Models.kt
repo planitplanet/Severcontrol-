@@ -72,8 +72,8 @@ data class FileEntry(val name: String, val path: String, val isDir: Boolean, val
 
 /** Where files are read from. */
 sealed class FileSource(val label: String) {
-    object PveStorage : FileSource("Storage (API)")
-    object NodeShell : FileSource("Node (SFTP)")
+    data class PveStorage(val node: String) : FileSource("$node · Storage (API)")
+    data class NodeShell(val node: String) : FileSource("$node · Files (SFTP)")
     data class Lxc(val node: String, val vmid: Int, val name: String) : FileSource("CT $vmid $name")
     data class GuestSftp(val host: String, val name: String) : FileSource("VM $name (SFTP)")
     object Nas : FileSource("Shares")

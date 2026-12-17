@@ -15,6 +15,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     TASKS("Tasks", Icons.Default.ListAlt),
     SHELL("Shell", Icons.Default.Terminal),
     FILES("Files", Icons.Default.Folder),
+    ADDONS("Add-ons", Icons.Default.Extension),
     SETTINGS("Settings", Icons.Default.Settings),
 }
 
@@ -67,6 +68,7 @@ fun AppRoot(vm: AppViewModel) {
                 Tab.TASKS -> TasksScreen(vm)
                 Tab.SHELL -> ShellScreen(vm)
                 Tab.FILES -> FilesScreen(vm)
+                Tab.ADDONS -> AddonsScreen(vm)
                 Tab.SETTINGS -> SettingsScreen(vm, onAdd = { adding = true }, onEdit = { editing = it })
             }
         }

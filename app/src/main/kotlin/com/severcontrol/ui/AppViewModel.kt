@@ -11,6 +11,7 @@ import com.severcontrol.backend.*
 import com.severcontrol.data.*
 import com.severcontrol.files.*
 import com.severcontrol.update.*
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -84,8 +85,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = active ?: return emptyList()
         return when (c.type) {
             ServerType.PROXMOX -> buildList {
-                val nodes = resources.value.filter { it.kind == "node" }.map { it.name }
-                add(FileSource.PveStorage); add(FileSource.NodeShell)
+                nodes.forEach { add(FileSource.PveStorage(it)); add(FileSource.NodeShell(it)) }
                 resources.value.filter { it.kind == "lxc" }.forEach { add(FileSource.Lxc(it.node, it.vmid ?: 0, it.name)) }
             }
             else -> listOf(FileSource.Nas)
@@ -94,13 +94,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun host(c: ServerConfig) = Uri.parse(c.urls.first()).host ?: c.urls.first()
 
-    fun openSource(s: FileSource) {
-        val c = active ?: return
-        val b = be()
+    fun openSource(s: FileSource) { val c = active ?: return; val b = be(); launch {
+        val ips = (b as? PveBackend)?.let { runCatching { it.nodeIps() }.getOrDefault(emptyMap()) } ?: emptyMap()
+        fun hostFor(node: String) = ips[node] ?: host(c)
         files = when (s) {
-            FileSource.PveStorage -> PveStorageFiles(b as PveBackend, resources.value.firstOrNull { it.kind == "node" }?.name ?: "")
-            FileSource.NodeShell -> SftpFiles(SshConnection(host(c), c.sshUser, c.sshPassword, tofu))
-            is FileSource.Lxc -> LxcFiles(SshConnection(host(c), c.sshUser, c.sshPassword, tofu), s.vmid)
+            is FileSource.PveStorage -> PveStorageFiles(b as PveBackend, s.node)
+            is FileSource.NodeShell -> SftpFiles(SshConnection(hostFor(s.node), c.sshUser, c.sshPassword, tofu))
+            is FileSource.Lxc -> LxcFiles(SshConnection(hostFor(s.node), c.sshUser, c.sshPassword, tofu), s.vmid)
             is FileSource.GuestSftp -> SftpFiles(SshConnection(s.host, c.sshUser, c.sshPassword, tofu))
             FileSource.Nas -> when (b) {
                 is TrueNasBackend -> NasFiles { b.listDir(it.ifEmpty { "/mnt" }) }
@@ -109,14 +109,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         fileSource.value = s
-        cd(if (s == FileSource.NodeShell || s is FileSource.Lxc) "/" else "/")
-    }
+        sshHosts.value = knownHosts.all()
+        val start = if (s is FileSource.Nas && b is TrueNasBackend) "/mnt" else "/"
+        entries.value = files!!.list(start); filePath.value = start
+        sshHosts.value = knownHosts.all()
+    } }
 
     fun cd(path: String) { val f = files ?: return; launch {
         entries.value = f.list(path); filePath.value = path
     } }
-    fun up() { val p = filePath.value; if (p != "/") cd(p.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" }) }
+    fun up() { val p = filePath.value; if (p != "/") cd(parentPath(p)) }
+    fun refreshFiles() = cd(filePath.value)
     fun deleteFile(e: FileEntry) { val f = files ?: return; launch { f.delete(e.path); entries.value = f.list(filePath.value) } }
+    fun rename(e: FileEntry, newName: String) { val f = files ?: return; launch { f.rename(e.path, newName); entries.value = f.list(filePath.value) } }
+
+    // text viewer/editor for small files
+    val textFile = MutableStateFlow<Pair<FileEntry, String>?>(null)
+    fun openText(e: FileEntry) { val f = files ?: return; launch {
+        require(e.size <= 256 * 1024) { "Too large to edit here (max 256 KB). Download it instead." }
+        val bos = java.io.ByteArrayOutputStream(); f.download(e.path, bos)
+        val bytes = bos.toByteArray(); require(bytes.none { it.toInt() == 0 }) { "Binary file; download it instead." }
+        textFile.value = e to String(bytes, Charsets.UTF_8)
+    } }
+    fun saveText(e: FileEntry, text: String) { val f = files ?: return; launch {
+        f.upload(filePath.value, e.name, java.io.ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))); textFile.value = null; entries.value = f.list(filePath.value); message.value = "Saved ${e.name}"
+    } }
+    fun closeText() { textFile.value = null }
+
     fun mkdir(name: String) { val f = files ?: return; launch { f.mkdir(join(filePath.value, name)); entries.value = f.list(filePath.value) } }
     fun download(e: FileEntry, uri: Uri) { val f = files ?: return; launch {
         getApplication<Application>().contentResolver.openOutputStream(uri)!!.use { f.download(e.path, it) }; message.value = "Saved ${e.name}"
@@ -190,17 +209,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     } }
 
     // ---- add-ons ----
-    private val addons = AddonManager(app) { JSONArray(servers.value.map { it.toJson() }).toString() }
+    private val addons = AddonManager(app,
+        { JSONArray(servers.value.map { it.toJson() }).toString() },
+        { JSONArray(resources.value.map { r -> org.json.JSONObject().put("id", r.id).put("kind", r.kind).put("name", r.name).put("node", r.node).put("status", r.status).put("cpu", r.cpu).put("mem", r.mem).put("maxMem", r.maxMem) }).toString() })
     val installedAddons = MutableStateFlow(addons.installed())
     val commands = MutableStateFlow<List<AddonCommand>>(emptyList())
     val addonLog = MutableStateFlow<List<String>>(emptyList())
     private fun log(s: String) { addonLog.value = (addonLog.value + s).takeLast(100) }
     fun addonEnabled(id: String) = addons.enabled(id)
-    fun reloadAddons() { installedAddons.value = addons.installed(); commands.value = addons.commands(::log) }
+    val addonResult = MutableStateFlow<Pair<String, String>?>(null)
+    fun reloadAddons() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) { installedAddons.value = addons.installed(); commands.value = addons.commands(::log) } }
+    fun dismissAddonResult() { addonResult.value = null }
     fun installAddon(repo: String) = launch { val m = addons.installFromGithub(repo.trim()); message.value = "Installed ${m.name} (disabled until you enable it)"; reloadAddons() }
     fun setAddon(id: String, on: Boolean) { addons.setEnabled(id, on); reloadAddons() }
     fun removeAddon(id: String) { addons.uninstall(id); reloadAddons() }
-    fun runCommand(c: AddonCommand) = launch { message.value = addons.run(c, ::log) }
+    /** QuickJS in this version can't be interrupted, so a runaway add-on is abandoned after 10 s (its thread keeps running until the app restarts). */
+    fun runCommand(c: AddonCommand) = launch {
+        val job = viewModelScope.async(kotlinx.coroutines.Dispatchers.Default) { try { addons.run(c, ::log) } catch (e: Exception) { log("[${c.addonId}] ${e.message}"); "Error: ${e.message}" } }
+        val out = kotlinx.coroutines.withTimeoutOrNull(10_000) { job.await() } ?: "Timed out after 10 s. Disable the add-on."
+        addonResult.value = c.title to out
+    }
 
     init { if (active != null) refresh(); reloadAddons() }
 }

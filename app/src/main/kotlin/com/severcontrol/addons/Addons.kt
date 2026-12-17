@@ -29,6 +29,7 @@ interface HostApi {
     fun log(msg: String)
     fun servers(): String
     fun httpGet(url: String): String
+    fun resources(): String
 }
 
 /**
@@ -36,7 +37,7 @@ interface HostApi {
  * `addon = { commands: [{id, title}], run(id) { return "text shown to the user"; } }`.
  * They run in QuickJS: no Android or filesystem access, only [HostApi].
  */
-class AddonManager(private val ctx: Context, private val serversJson: () -> String) {
+class AddonManager(private val ctx: Context, private val serversJson: () -> String, private val resourcesJson: () -> String = { "[]" }) {
     private val root get() = File(ctx.filesDir, "addons").apply { mkdirs() }
     private val prefs = ctx.getSharedPreferences("addons", Context.MODE_PRIVATE)
 
@@ -71,9 +72,15 @@ class AddonManager(private val ctx: Context, private val serversJson: () -> Stri
                 JSONObject().put("id", s.optString("id")).put("name", s.optString("name")).put("type", s.optString("type"))
             } }).toString()
         }
+        override fun resources(): String {
+            if ("resources" !in m.permissions) throw SecurityException("Add-on lacks 'resources' permission")
+            return resourcesJson()
+        }
         override fun httpGet(url: String): String {
             if ("network" !in m.permissions) throw SecurityException("Add-on lacks 'network' permission")
-            val host = android.net.Uri.parse(url).host ?: throw SecurityException("Bad URL")
+            val uri = android.net.Uri.parse(url)
+            if (uri.scheme != "https") throw SecurityException("Add-ons may only use https")
+            val host = uri.host ?: throw SecurityException("Bad URL")
             if (host !in m.hosts) throw SecurityException("Host not declared in manifest: $host")
             return Http.client(false).newCall(Request.Builder().url(url).build()).execute().use { it.body?.string().orEmpty() }
         }

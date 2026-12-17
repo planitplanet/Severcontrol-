@@ -10,12 +10,28 @@ android {
         applicationId 'com.severcontrol'
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '0.2.0'
+        versionCode = Integer.parseInt((project.findProperty('versionCode') ?: '1').toString())
+        versionName = (project.findProperty('versionName') ?: '0.2.0').toString()
         buildConfigField 'String', 'UPDATE_REPO', '"planitplanet/severcontrol-"'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
+    signingConfigs {
+        release {
+            // Provided by CI from repository secrets; absent locally.
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks); storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS'); keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('KEYSTORE_FILE')) signingConfig signingConfigs.release
+        }
+    }
     buildFeatures { compose true; buildConfig true }
     lint { abortOnError false }
     packaging { resources { excludes += ['META-INF/{AL2.0,LGPL2.1}', 'META-INF/DEPENDENCIES', 'META-INF/versions/**', 'META-INF/*.kotlin_module'] } }

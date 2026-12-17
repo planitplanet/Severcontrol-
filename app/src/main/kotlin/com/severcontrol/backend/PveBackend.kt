@@ -82,6 +82,13 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
             .map { "https://${it.getString("ip")}:8006" }
     }
 
+    /** node name -> IP, so SSH goes to the node the user picked rather than whichever address answered first. */
+    suspend fun nodeIps(): Map<String, String> {
+        val a = call("GET", "cluster/status") as JSONArray
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("type") == "node" && it.optString("ip").isNotBlank() }
+            .associate { it.getString("name") to it.getString("ip") }
+    }
+
     /** Storage contents (ISOs, backups, templates) for the file manager. */
     suspend fun storageContent(node: String, storage: String): List<JSONObject> {
         val a = call("GET", "nodes/$node/storage/$storage/content") as JSONArray

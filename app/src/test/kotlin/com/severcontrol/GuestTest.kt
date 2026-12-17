@@ -28,3 +28,18 @@ class GuestTest {
         assertEquals(0.0 to 7.0, chartRange(listOf(ChartSeries("x", Color.Red, listOf(3.0, Double.NaN, 7.0)))))
     }
 }
+
+class FilePathTest {
+    @Test fun parentPaths() {
+        assertEquals("/", com.severcontrol.files.parentPath("/")); assertEquals("/", com.severcontrol.files.parentPath("/etc"))
+        assertEquals("/etc", com.severcontrol.files.parentPath("/etc/hosts")); assertEquals("/etc", com.severcontrol.files.parentPath("/etc/ssh/"))
+    }
+}
+
+class AddonManifestFileTest {
+    @Test fun exampleAddonManifestIsValid() {
+        val f = java.io.File("../examples/hello-addon/manifest.json")
+        val m = com.severcontrol.addons.AddonManifest.parse(f.readText())
+        assertEquals("hello-addon", m.id); assertEquals(listOf("resources"), m.permissions)
+    }
+}

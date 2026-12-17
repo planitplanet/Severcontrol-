@@ -100,11 +100,7 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
     val servers by vm.servers.collectAsState()
     val release by vm.release.collectAsState()
     val progress by vm.updateProgress.collectAsState()
-    val addons by vm.installedAddons.collectAsState()
-    val cmds by vm.commands.collectAsState()
-    val log by vm.addonLog.collectAsState()
     val hosts by vm.sshHosts.collectAsState()
-    var repo by remember { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<ServerConfig?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,27 +133,6 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
             release?.let { Text(it.notes.take(400), style = MaterialTheme.typography.bodySmall) }
         }
 
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Add-ons", style = MaterialTheme.typography.titleMedium) }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(repo, { repo = it }, label = { Text("GitHub owner/repo") }, singleLine = true, modifier = Modifier.weight(1f))
-                Button({ vm.installAddon(repo) }, enabled = repo.contains('/')) { Text("Install") }
-            }
-            Text("Add-ons run in a sandbox and only get the permissions their manifest lists. Review the code before enabling.", style = MaterialTheme.typography.labelSmall)
-        }
-        items(addons, key = { it.id }) { a ->
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("${a.name} ${a.version}"); Text(a.description, style = MaterialTheme.typography.labelSmall) }
-                    var on by remember(a.id) { mutableStateOf(vm.addonEnabled(a.id)) }
-                    Switch(on, { on = it; vm.setAddon(a.id, it) })
-                    IconButton({ vm.removeAddon(a.id) }) { Icon(Icons.Default.Delete, "Remove") }
-                }
-                if (a.permissions.isNotEmpty()) Text("Permissions: ${a.permissions.joinToString()}" + if (a.hosts.isNotEmpty()) " · hosts: ${a.hosts.joinToString()}" else "", style = MaterialTheme.typography.labelSmall)
-                cmds.filter { it.addonId == a.id }.forEach { c -> TextButton({ vm.runCommand(c) }) { Text(c.title) } }
-            } }
-        }
-        if (log.isNotEmpty()) item { Text(log.takeLast(8).joinToString("\n"), style = MaterialTheme.typography.labelSmall) }
     }
     toDelete?.let { s -> AlertDialog({ toDelete = null }, title = { Text("Remove ${s.name}?") }, text = { Text("Saved credentials for it are deleted from this phone.") },
         confirmButton = { TextButton({ vm.deleteServer(s.id); toDelete = null }) { Text("Remove") } }, dismissButton = { TextButton({ toDelete = null }) { Text("Cancel") } }) }
