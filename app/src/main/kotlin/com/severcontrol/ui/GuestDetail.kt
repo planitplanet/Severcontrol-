@@ -142,6 +142,8 @@ private fun Snapshots(vm: AppViewModel, open: (String) -> Unit) {
 private fun Backups(vm: AppViewModel, open: (String) -> Unit) {
     val list by vm.backups.collectAsState(); val storages by vm.backupStorages.collectAsState()
     var del by remember { mutableStateOf<Backup?>(null) }
+    var restore by remember { mutableStateOf<Backup?>(null) }
+    val guest = vm.detail.collectAsState().value
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Button({ open("backup") }, enabled = storages.isNotEmpty()) { Icon(Icons.Default.Backup, null); Text("Back up now") }
             if (storages.isEmpty()) Text("No storage with backup content on this node.", style = MaterialTheme.typography.labelSmall) }
@@ -151,11 +153,20 @@ private fun Backups(vm: AppViewModel, open: (String) -> Unit) {
                     Text(DateFormat.getDateTimeInstance().format(Date(b.time * 1000)), style = MaterialTheme.typography.titleSmall)
                     Text("${b.storage} · ${fmtBytes(b.size)} · ${b.format}", style = MaterialTheme.typography.labelSmall)
                 }
+                IconButton({ restore = b }) { Icon(Icons.Default.Restore, "Restore") }
                 IconButton({ del = b }) { Icon(Icons.Default.Delete, "Delete") }
             } }
         }
         if (list.isEmpty()) item { Text("No backups for this guest.") }
     }
+    restore?.let { b -> var asNew by remember(b) { mutableStateOf(true) }
+        AlertDialog({ restore = null }, title = { Text("Restore backup") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(DateFormat.getDateTimeInstance().format(Date(b.time * 1000)) + " · " + fmtBytes(b.size))
+            Row { FilterChip(asNew, { asNew = true }, { Text("As a new guest") }); Spacer(Modifier.width(8.dp)); FilterChip(!asNew, { asNew = false }, { Text("Over this guest") }) }
+            if (asNew) Text("Creates a new guest with the next free ID. Nothing existing is changed.")
+            else Text("This REPLACES ${guest?.name ?: "the guest"}'s disks and settings with the backup. Changes made since are lost. The guest must be stopped.", color = MaterialTheme.colorScheme.error) } },
+            confirmButton = { TextButton({ vm.restore(b, asNew, null); restore = null }) { Text(if (asNew) "Restore as new" else "Replace guest") } },
+            dismissButton = { TextButton({ restore = null }) { Text("Cancel") } }) }
     del?.let { b -> AlertDialog({ del = null }, title = { Text("Delete this backup?") }, text = { Text(b.volid) },
         confirmButton = { TextButton({ vm.deleteBackup(b); del = null }) { Text("Delete") } }, dismissButton = { TextButton({ del = null }) { Text("Cancel") } }) }
 }

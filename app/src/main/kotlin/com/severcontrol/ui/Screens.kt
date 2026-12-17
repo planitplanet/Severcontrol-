@@ -52,7 +52,7 @@ fun DashboardScreen(vm: AppViewModel) {
             }
         }
         items(res.filter { !it.isGuest }, key = { it.id }) { r ->
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+            Card(Modifier.fillMaxWidth().clickable(enabled = r.kind == "node" && vm.active?.type == ServerType.PROXMOX) { vm.openNode(r.name) }) { Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusDot(r.status); Text(r.name, style = MaterialTheme.typography.titleMedium); Spacer(Modifier.weight(1f)); Text(r.kind, style = MaterialTheme.typography.labelSmall)
                 }
@@ -109,7 +109,7 @@ fun TasksScreen(vm: AppViewModel) {
     val tasks by vm.tasks.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(tasks, key = { it.id }) { t ->
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { vm.showTask(t) }) { Column(Modifier.padding(12.dp)) {
                 Text("${t.type} · ${t.node}", style = MaterialTheme.typography.titleSmall)
                 Text("${t.user} · ${DateFormat.getDateTimeInstance().format(Date(t.start * 1000))} · ${t.status}", style = MaterialTheme.typography.labelSmall)
             } }

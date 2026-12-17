@@ -43,3 +43,14 @@ class AddonManifestFileTest {
         assertEquals("hello-addon", m.id); assertEquals(listOf("resources"), m.permissions)
     }
 }
+
+class OpsParsersTest {
+    @Test fun logLinesAreOrdered() { assertEquals(listOf("a", "b"), PveParsers.logLines(JSONArray("""[{"n":2,"t":"b"},{"n":1,"t":"a"}]"""))) }
+    @Test fun servicesSorted() { val s = PveParsers.services(JSONArray("""[{"service":"b","name":"B","state":"running"},{"service":"a","state":"stopped","desc":"d"}]""")); assertEquals(listOf("a", "b"), s.map { it.id }); assertEquals("a", s[0].name) }
+    @Test fun backupKindAndId() {
+        assertEquals("qemu", PveParsers.backupKind("local:backup/vzdump-qemu-100-2026_01_01-00_00_00.vma.zst"))
+        assertEquals("lxc", PveParsers.backupKind("local:backup/vzdump-lxc-101-2026_01_01-00_00_00.tar.zst"))
+        assertNull(PveParsers.backupKind("local:iso/debian.iso"))
+        assertEquals(101, PveParsers.backupVmid("local:backup/vzdump-lxc-101-2026_01_01-00_00_00.tar.zst"))
+    }
+}

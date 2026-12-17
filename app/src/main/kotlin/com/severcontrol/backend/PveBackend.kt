@@ -148,6 +148,34 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
 
     suspend fun nodeNames(): List<String> = resources().filter { it.kind == "node" }.map { it.name }
 
+    // ---- tasks, logs, services ----
+    suspend fun taskLog(node: String, upid: String, start: Int = 0): List<String> =
+        PveParsers.logLines(call("GET", "nodes/$node/tasks/$upid/log?start=$start&limit=1000") as JSONArray)
+    /** Returns (status, exitstatus): status is "running" or "stopped"; exitstatus is "OK" or an error text once finished. */
+    suspend fun taskStatus(node: String, upid: String): Pair<String, String> =
+        (call("GET", "nodes/$node/tasks/$upid/status") as JSONObject).let { it.optString("status") to it.optString("exitstatus") }
+    suspend fun stopTask(node: String, upid: String) { call("DELETE", "nodes/$node/tasks/$upid") }
+    suspend fun syslog(node: String, limit: Int = 300): List<String> = PveParsers.logLines(call("GET", "nodes/$node/syslog?limit=$limit") as JSONArray)
+    suspend fun services(node: String) = PveParsers.services(call("GET", "nodes/$node/services") as JSONArray)
+    suspend fun serviceAction(node: String, service: String, action: String) {
+        require(action in listOf("start", "stop", "restart", "reload")) { "Bad action" }
+        require(Regex("[A-Za-z0-9@._-]+").matches(service)) { "Bad service name" }
+        call("POST", "nodes/$node/services/$service/$action")
+    }
+
+    /**
+     * Restores a vzdump backup. [force] overwrites an existing guest with the same ID (its disks are replaced),
+     * so callers must have confirmed with the user first.
+     */
+    suspend fun restoreBackup(node: String, volid: String, vmid: Int, force: Boolean, storage: String?): String {
+        val kind = PveParsers.backupKind(volid) ?: throw IllegalArgumentException("Not a guest backup: $volid")
+        val f = mutableMapOf("vmid" to vmid.toString())
+        if (kind == "qemu") f["archive"] = volid else { f["ostemplate"] = volid; f["restore"] = "1" }
+        if (force) f["force"] = "1"
+        if (!storage.isNullOrBlank()) f["storage"] = storage
+        return call("POST", "nodes/$node/$kind", f) as String
+    }
+
     // ---- consoles ----
     data class ProxyInfo(val port: Int, val ticket: String, val user: String, val password: String)
 

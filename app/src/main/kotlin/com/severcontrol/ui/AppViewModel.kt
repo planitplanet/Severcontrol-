@@ -182,6 +182,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clone(name: String, full: Boolean, target: String?) { val b = pve ?: return; val r = detail.value ?: return
         launch { val id = b.nextId(); b.clone(r, id, name, full, target); message.value = "Clone to ID $id started"; kotlinx.coroutines.delay(1500); resources.value = b.resources() } }
 
+    // ---- task log ----
+    val openTask = MutableStateFlow<TaskInfo?>(null)
+    val taskLines = MutableStateFlow<List<String>>(emptyList())
+    val taskState = MutableStateFlow("")
+    private var taskJob: kotlinx.coroutines.Job? = null
+    fun showTask(t: TaskInfo?) {
+        taskJob?.cancel(); openTask.value = t; taskLines.value = emptyList(); taskState.value = ""
+        val b = pve ?: return; if (t == null) return
+        taskJob = viewModelScope.launch {
+            while (true) {
+                try {
+                    val (st, exit) = b.taskStatus(t.node, t.id)
+                    taskLines.value = b.taskLog(t.node, t.id)
+                    taskState.value = if (st == "running") "running" else exit.ifBlank { "finished" }
+                    if (st != "running") break
+                } catch (e: Exception) { taskState.value = "error: ${e.message}"; break }
+                kotlinx.coroutines.delay(2000)
+            }
+        }
+    }
+    fun stopTask(t: TaskInfo) { val b = pve ?: return; launch { b.stopTask(t.node, t.id); message.value = "Stop requested" } }
+
+    // ---- node detail: syslog + services ----
+    val nodeDetail = MutableStateFlow<String?>(null)
+    val syslog = MutableStateFlow<List<String>>(emptyList())
+    val services = MutableStateFlow<List<ServiceInfo>>(emptyList())
+    fun openNode(n: String?) { nodeDetail.value = n; syslog.value = emptyList(); services.value = emptyList(); if (n != null) loadNode() }
+    fun loadNode() { val b = pve ?: return; val n = nodeDetail.value ?: return; launch {
+        services.value = runCatching { b.services(n) }.getOrDefault(emptyList()); syslog.value = b.syslog(n) } }
+    fun serviceAction(svc: String, action: String) { val b = pve ?: return; val n = nodeDetail.value ?: return
+        launch { b.serviceAction(n, svc, action); message.value = "$action $svc"; kotlinx.coroutines.delay(1000); services.value = b.services(n) } }
+    fun restore(bk: Backup, asNew: Boolean, storage: String?) { val b = pve ?: return; val r = detail.value ?: return; launch {
+        val id = if (asNew) b.nextId() else (r.vmid ?: error("No guest"))
+        if (!asNew) require(!r.running) { "Stop ${r.name} before restoring over it" }
+        b.restoreBackup(r.node, bk.volid, id, force = !asNew, storage = storage)
+        message.value = "Restore to ID $id started"; kotlinx.coroutines.delay(1500); resources.value = b.resources()
+    } }
+
     // ---- console ----
     val term = MutableStateFlow<TerminalSession?>(null)
     val vnc = MutableStateFlow<VncSession?>(null)

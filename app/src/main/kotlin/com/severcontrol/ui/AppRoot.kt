@@ -37,6 +37,10 @@ fun AppRoot(vm: AppViewModel) {
         return
     }
     val detail by vm.detail.collectAsState()
+    val openTask by vm.openTask.collectAsState()
+    val nodeDetail by vm.nodeDetail.collectAsState()
+    if (openTask != null) { TaskLogScreen(vm, openTask!!, snack); return }
+    if (nodeDetail != null) { NodeDetailScreen(vm, nodeDetail!!, snack); return }
     if (detail != null) { GuestDetailScreen(vm, detail!!, snack); return }
     val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
     var menu by remember { mutableStateOf(false) }
