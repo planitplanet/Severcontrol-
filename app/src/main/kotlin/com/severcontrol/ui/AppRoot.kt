@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,8 @@ fun AppRoot(vm: AppViewModel) {
     val nodeDetail by vm.nodeDetail.collectAsState()
     if (openTask != null) { TaskLogScreen(vm, openTask!!, snack); return }
     if (nodeDetail != null) { NodeDetailScreen(vm, nodeDetail!!, snack); return }
-    if (detail != null) { GuestDetailScreen(vm, detail!!, snack); return }
+    val layout = rememberLayoutInfo()
+    if (detail != null && !layout.wide) { GuestDetailScreen(vm, detail!!, snack); return }
     val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
     var menu by remember { mutableStateOf(false) }
 
@@ -59,16 +61,24 @@ fun AppRoot(vm: AppViewModel) {
             )
         },
         bottomBar = {
-            NavigationBar { Tab.entries.forEach { t ->
+            if (!layout.wide) NavigationBar { Tab.entries.forEach { t ->
                 NavigationBarItem(tab == t, { tab = t }, { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
             } }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+      Row(Modifier.padding(pad).fillMaxSize()) {
+        if (layout.wide) NavigationRail { Tab.entries.forEach { t ->
+            NavigationRailItem(tab == t, { tab = t }, { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
+        } }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+        val paneWidth = maxWidth
+        Column(Modifier.fillMaxSize()) {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (tab) {
                 Tab.DASHBOARD -> DashboardScreen(vm)
-                Tab.GUESTS -> GuestsScreen(vm)
+                Tab.GUESTS -> if (layout.wide) TwoPane(layout, paneWidth, { GuestsScreen(vm) }, {
+                    if (detail != null) GuestDetailScreen(vm, detail!!, snack) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Select a VM or container") } })
+                    else GuestsScreen(vm)
                 Tab.TASKS -> TasksScreen(vm)
                 Tab.SHELL -> ShellScreen(vm)
                 Tab.FILES -> FilesScreen(vm)
@@ -76,5 +86,7 @@ fun AppRoot(vm: AppViewModel) {
                 Tab.SETTINGS -> SettingsScreen(vm, onAdd = { adding = true }, onEdit = { editing = it })
             }
         }
+        }
+      }
     }
 }

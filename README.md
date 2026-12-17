@@ -9,18 +9,21 @@ Kotlin + Compose rewrite of ProxFold 0.1.0-debug (a Proxmox VE client). Package 
 | Server types dropdown (Proxmox VE, TrueNAS, Synology DSM) | Built; only Proxmox flows are deep, NAS types are basic |
 | Multi-address failover (ordered, sticky 30 s, auto-return to primary) | Built, unit-tested |
 | Auto-add other cluster node IPs on save | Built |
-| Dashboard, VMs & CTs, Tasks | Built |
-| Guest detail: charts, snapshots, clone, migrate, backups, config | Built |
-| Shell: node/LXC terminal (termproxy), VM screen (VNC) | Built, protocol unit-tested |
-| File manager: storage (API), node SFTP, LXC (`pct`), TrueNAS/DSM browse; view/edit text, rename, upload, download, delete | Built |
+| Dashboard, VMs & CTs, Tasks (with live task log and stop) | Built |
+| Node detail: syslog, services start/stop/restart | Built |
+| Guest detail: charts, snapshots, clone, migrate, backups, backup restore (new guest or over existing), config | Built |
+| Shell: node/LXC terminal (termproxy), VM screen (VNC), quick commands | Built, protocol unit-tested |
+| Console survives leaving the app (foreground service + Disconnect action) | Built, needs a device to verify |
+| Adaptive layout: navigation rail + two-pane guests on wide screens and around a vertical fold | Built, needs a foldable/tablet to verify |
+| File manager: storage (API), node SFTP, LXC (`pct`), TrueNAS (browse, download, upload, new folder) and DSM (all operations); view/edit text, rename, upload, download, delete | Built |
 | SSH host keys: trust on first use, forget in Settings | Built, unit-tested |
 | Add-ons tab (JS, permissions) | Built; JS runtime not unit-testable on the JVM |
 | In-app updater (GitHub releases, SHA-256) | Built; needs a published release |
 
 Nothing here has been run on a device or against a real server. Expect bugs, especially in the console, NAS backends and add-ons.
 
-## Not ported from ProxFold
-Background console service (sessions end when the app closes), backup restore, task log viewer, services, syslog, quick commands, split-screen/fold layouts.
+## Not ported / not done
+Tabletop-posture layout (half-open horizontal fold is detected but not used), TrueNAS delete/rename (no REST API), DSM and TrueNAS endpoints are written from API docs and untested against real servers, Proxmox VM serial terminals.
 
 ## Add-on format
 Repo root holds `manifest.json` and `main.js`. See `examples/hello-addon`.

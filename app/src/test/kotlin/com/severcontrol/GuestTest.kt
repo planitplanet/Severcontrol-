@@ -63,3 +63,12 @@ class QuickCommandTest {
         assertEquals(com.severcontrol.data.QuickCommandCodec.defaults, com.severcontrol.data.QuickCommandCodec.decode("not json"))
     }
 }
+
+class AdaptiveTest {
+    @Test fun wideRules() {
+        assertFalse(com.severcontrol.ui.Adaptive.isWide(411, false)); assertTrue(com.severcontrol.ui.Adaptive.isWide(600, false)); assertTrue(com.severcontrol.ui.Adaptive.isWide(400, true))
+    }
+    @Test fun hingeSplit() {
+        assertEquals(500f to 500f, com.severcontrol.ui.Adaptive.split(1040f, 500f, 540f)); assertNull(com.severcontrol.ui.Adaptive.split(1000f, null, null)); assertNull(com.severcontrol.ui.Adaptive.split(1000f, 600f, 500f))
+    }
+}
