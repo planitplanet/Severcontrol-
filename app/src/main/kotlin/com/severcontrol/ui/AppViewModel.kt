@@ -220,17 +220,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message.value = "Restore to ID $id started"; kotlinx.coroutines.delay(1500); resources.value = b.resources()
     } }
 
-    // ---- console ----
-    val term = MutableStateFlow<TerminalSession?>(null)
-    val vnc = MutableStateFlow<VncSession?>(null)
-    fun closeConsole() { term.value?.close(); vnc.value?.close(); term.value = null; vnc.value = null }
+    // ---- console (sessions live in ConsoleManager so they survive leaving the app) ----
+    val term = ConsoleManager.term
+    val vnc = ConsoleManager.vnc
+    fun closeConsole() = ConsoleManager.closeAll()
     fun openTerminal(kind: String, node: String, vmid: Int?) { val p = be() as? PveBackend ?: return; closeConsole()
-        val t = TerminalSession(p, kind, node, vmid); term.value = t
-        viewModelScope.launch { try { t.connect() } catch (e: Exception) { t.error.value = e.message; t.status.value = ConsoleStatus.ERROR } } }
+        val t = TerminalSession(p, kind, node, vmid); ConsoleManager.term.value = t
+        ConsoleManager.title.value = "${active?.name}: " + if (vmid != null) "$kind $vmid" else node
+        ConsoleService.start(getApplication())
+        ConsoleManager.scope.launch { try { t.connect() } catch (e: Exception) { t.error.value = e.message; t.status.value = ConsoleStatus.ERROR } } }
     fun openVnc(node: String, vmid: Int) { val p = be() as? PveBackend ?: return; closeConsole()
-        val v = VncSession(p, node, vmid); vnc.value = v
-        viewModelScope.launch { try { v.connect() } catch (e: Exception) { v.error.value = e.message; v.status.value = ConsoleStatus.ERROR } } }
-    override fun onCleared() { closeConsole() }
+        val v = VncSession(p, node, vmid); ConsoleManager.vnc.value = v
+        ConsoleManager.title.value = "${active?.name}: VM $vmid screen"
+        ConsoleService.start(getApplication())
+        ConsoleManager.scope.launch { try { v.connect() } catch (e: Exception) { v.error.value = e.message; v.status.value = ConsoleStatus.ERROR } } }
+
+    // ---- quick commands ----
+    private val quickStore = QuickCommandStore(app)
+    val quick = MutableStateFlow(quickStore.load())
+    fun addQuick(name: String, cmd: String) { if (name.isBlank() || cmd.isBlank()) return; quick.value = quick.value + QuickCommand(name.trim(), cmd); quickStore.save(quick.value) }
+    fun deleteQuick(q: QuickCommand) { quick.value = quick.value - q; quickStore.save(quick.value) }
 
     // ---- updater ----
     val release = MutableStateFlow<Release?>(null)

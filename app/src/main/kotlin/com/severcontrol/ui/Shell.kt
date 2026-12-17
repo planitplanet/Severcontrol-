@@ -61,20 +61,24 @@ fun ShellScreen(vm: AppViewModel) {
     val vnc by vm.vnc.collectAsState()
     var menu by remember { mutableStateOf(false) }
     val isPve = vm.active?.type == com.severcontrol.data.ServerType.PROXMOX
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Android 13+ needs this for the "console open" notification; denying it still lets consoles work.
+    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    fun ensureNotif() { if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
     Column(Modifier.fillMaxSize()) {
         if (!isPve) { Text("Console is available for Proxmox VE servers.", Modifier.padding(16.dp)); return }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton({ menu = true }) { Icon(Icons.Default.Terminal, null); Spacer(Modifier.width(6.dp)); Text("Connect to…") }
             DropdownMenu(menu, { menu = false }) {
-                res.filter { it.kind == "node" }.forEach { n -> DropdownMenuItem({ Text("Node ${n.name} (shell)") }, { menu = false; vm.openTerminal("node", n.name, null) }) }
-                res.filter { it.kind == "lxc" && it.running }.forEach { c -> DropdownMenuItem({ Text("CT ${c.vmid} ${c.name} (shell)") }, { menu = false; vm.openTerminal("lxc", c.node, c.vmid) }) }
-                res.filter { it.kind == "qemu" && it.running }.forEach { v -> DropdownMenuItem({ Text("VM ${v.vmid} ${v.name} (screen)") }, { menu = false; vm.openVnc(v.node, v.vmid ?: 0) }) }
+                res.filter { it.kind == "node" }.forEach { n -> DropdownMenuItem({ Text("Node ${n.name} (shell)") }, { menu = false; ensureNotif(); vm.openTerminal("node", n.name, null) }) }
+                res.filter { it.kind == "lxc" && it.running }.forEach { c -> DropdownMenuItem({ Text("CT ${c.vmid} ${c.name} (shell)") }, { menu = false; ensureNotif(); vm.openTerminal("lxc", c.node, c.vmid) }) }
+                res.filter { it.kind == "qemu" && it.running }.forEach { v -> DropdownMenuItem({ Text("VM ${v.vmid} ${v.name} (screen)") }, { menu = false; ensureNotif(); vm.openVnc(v.node, v.vmid ?: 0) }) }
             }
             Spacer(Modifier.weight(1f))
             if (term != null || vnc != null) IconButton(vm::closeConsole) { Icon(Icons.Default.Close, "Disconnect") }
         }
         when {
-            term != null -> TerminalPane(term!!)
+            term != null -> TerminalPane(term!!, vm)
             vnc != null -> VncPane(vnc!!)
             else -> Text("Pick a node, container or VM. Containers and nodes open a text shell; VMs open their screen over VNC.", Modifier.padding(16.dp))
         }
@@ -92,7 +96,10 @@ private fun StatusLine(status: ConsoleStatus, err: String?) {
 }
 
 @Composable
-fun TerminalPane(t: TerminalSession) {
+fun TerminalPane(t: TerminalSession, vm: AppViewModel) {
+    val quick by vm.quick.collectAsState()
+    var quickMenu by remember { mutableStateOf(false) }
+    var quickEdit by remember { mutableStateOf(false) }
     val status by t.status.collectAsState(); val err by t.error.collectAsState(); val ver by t.version.collectAsState()
     var ctrl by remember { mutableStateOf(false) }
     var scroll by remember { mutableIntStateOf(0) }
@@ -107,6 +114,7 @@ fun TerminalPane(t: TerminalSession) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     Column(Modifier.fillMaxSize()) {
+        if (quickEdit) QuickEditor(vm) { quickEdit = false }
         StatusLine(status, err)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).onSizeChanged { size = it }.clipToBounds()
             .pointerInput(Unit) { detectDragGestures { _, d -> scroll = (scroll + (d.y / ch).toInt().let { if (it == 0) (if (d.y > 0) 1 else -1) else it }).coerceIn(0, t.screen.scrollback.size) } }
@@ -141,6 +149,14 @@ fun TerminalPane(t: TerminalSession) {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+            Box {
+                AssistChip({ quickMenu = true }, { Text("Quick") }, leadingIcon = { Icon(Icons.Default.Bolt, null) })
+                DropdownMenu(quickMenu, { quickMenu = false }) {
+                    quick.forEach { q -> DropdownMenuItem({ Column { Text(q.name); Text(q.command, style = MaterialTheme.typography.labelSmall) } }, { quickMenu = false; send(q.command + "\r") }) }
+                    HorizontalDivider(); DropdownMenuItem({ Text("Edit list…") }, { quickMenu = false; quickEdit = true })
+                }
+            }
+            Spacer(Modifier.width(4.dp))
             FilterChip(ctrl, { ctrl = !ctrl }, { Text("Ctrl") })
             Spacer(Modifier.width(4.dp))
             listOf("Esc" to "\u001b", "Tab" to "\t", "↑" to arrow('A'), "↓" to arrow('B'), "←" to arrow('D'), "→" to arrow('C'),
@@ -206,4 +222,16 @@ fun VncPane(v: VncSession) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onSend = { v.key(true, 0xFF0D); v.key(false, 0xFF0D); text = "" }))
     }
+}
+
+@Composable
+private fun QuickEditor(vm: AppViewModel, onClose: () -> Unit) {
+    val quick by vm.quick.collectAsState()
+    var name by remember { mutableStateOf("") }; var cmd by remember { mutableStateOf("") }
+    AlertDialog(onClose, title = { Text("Quick commands") }, text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        quick.forEach { q -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(q.name); Text(q.command, style = MaterialTheme.typography.labelSmall) }
+            IconButton({ vm.deleteQuick(q) }) { Icon(Icons.Default.Delete, "Delete") } } }
+        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true); OutlinedTextField(cmd, { cmd = it }, label = { Text("Command") }, singleLine = true)
+        TextButton({ vm.addQuick(name, cmd); name = ""; cmd = "" }, enabled = name.isNotBlank() && cmd.isNotBlank()) { Text("Add") } } },
+        confirmButton = { TextButton(onClose) { Text("Done") } })
 }

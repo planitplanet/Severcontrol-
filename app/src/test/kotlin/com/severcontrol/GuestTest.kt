@@ -54,3 +54,12 @@ class OpsParsersTest {
         assertEquals(101, PveParsers.backupVmid("local:backup/vzdump-lxc-101-2026_01_01-00_00_00.tar.zst"))
     }
 }
+
+class QuickCommandTest {
+    @Test fun roundTripAndDefaults() {
+        val l = listOf(com.severcontrol.data.QuickCommand("a", "echo \"hi\" | cat"))
+        assertEquals(l, com.severcontrol.data.QuickCommandCodec.decode(com.severcontrol.data.QuickCommandCodec.encode(l)))
+        assertEquals(com.severcontrol.data.QuickCommandCodec.defaults, com.severcontrol.data.QuickCommandCodec.decode(null))
+        assertEquals(com.severcontrol.data.QuickCommandCodec.defaults, com.severcontrol.data.QuickCommandCodec.decode("not json"))
+    }
+}
