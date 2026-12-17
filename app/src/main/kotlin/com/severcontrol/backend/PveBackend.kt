@@ -89,8 +89,57 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
     }
 
     suspend fun deleteVolume(node: String, storage: String, volid: String) {
-        call("DELETE", "nodes/$node/storage/$storage/content/${java.net.URLEncoder.encode(volid, "UTF-8")}")
+        call("DELETE", "nodes/$node/storage/$storage/content/${java.net.URLEncoder.encode(volid, "UTF-8").replace("%3A", ":").replace("%2F", "/")}")
     }
+
+    // ---- guest detail ----
+    private fun gp(r: Resource) = "nodes/${r.node}/${r.kind}/${r.vmid}"
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+
+    suspend fun guestConfig(r: Resource) = PveParsers.config(call("GET", "${gp(r)}/config") as JSONObject)
+    suspend fun rrd(r: Resource, timeframe: String) = PveParsers.rrd(call("GET", "${gp(r)}/rrddata?timeframe=${enc(timeframe)}&cf=AVERAGE") as JSONArray)
+    suspend fun snapshots(r: Resource) = PveParsers.snapshots(call("GET", "${gp(r)}/snapshot") as JSONArray)
+
+    suspend fun createSnapshot(r: Resource, name: String, description: String, withRam: Boolean): String {
+        require(Regex("[A-Za-z][A-Za-z0-9_-]{0,39}").matches(name)) { "Snapshot name: start with a letter, then letters, digits, - or _" }
+        val f = mutableMapOf("snapname" to name)
+        if (description.isNotBlank()) f["description"] = description
+        if (withRam && r.kind == "qemu") f["vmstate"] = "1"
+        return call("POST", "${gp(r)}/snapshot", f) as String
+    }
+    suspend fun deleteSnapshot(r: Resource, name: String) = call("DELETE", "${gp(r)}/snapshot/${enc(name)}") as? String
+    suspend fun rollback(r: Resource, name: String) = call("POST", "${gp(r)}/snapshot/${enc(name)}/rollback") as? String
+
+    suspend fun nextId(): Int = (call("GET", "cluster/nextid")).toString().toInt()
+
+    suspend fun clone(r: Resource, newId: Int, name: String, full: Boolean, targetNode: String?): String {
+        val f = mutableMapOf("newid" to newId.toString(), "full" to if (full) "1" else "0")
+        if (name.isNotBlank()) f[if (r.kind == "lxc") "hostname" else "name"] = name
+        if (!targetNode.isNullOrBlank() && targetNode != r.node) f["target"] = targetNode
+        return call("POST", "${gp(r)}/clone", f) as String
+    }
+
+    /** Running VMs migrate live (online=1); running containers restart on the target. */
+    suspend fun migrate(r: Resource, target: String): String {
+        require(target.isNotBlank() && target != r.node) { "Pick a different node" }
+        val f = mutableMapOf("target" to target)
+        if (r.running) f[if (r.kind == "qemu") "online" else "restart"] = "1"
+        return call("POST", "${gp(r)}/migrate", f) as String
+    }
+
+    /** Backup-capable storages on the guest's node. */
+    suspend fun backupStorages(node: String): List<String> {
+        val a = call("GET", "nodes/$node/storage?content=backup") as JSONArray
+        return (0 until a.length()).map { a.getJSONObject(it).getString("storage") }
+    }
+    suspend fun backups(r: Resource): List<Backup> = backupStorages(r.node).flatMap { st ->
+        runCatching { PveParsers.backups(call("GET", "nodes/${r.node}/storage/$st/content?content=backup&vmid=${r.vmid}") as JSONArray, st) }.getOrDefault(emptyList())
+    }.sortedByDescending { it.time }
+    suspend fun backupNow(r: Resource, storage: String, mode: String): String =
+        call("POST", "nodes/${r.node}/vzdump", mapOf("vmid" to r.vmid.toString(), "storage" to storage, "mode" to mode, "compress" to "zstd")) as String
+    suspend fun deleteBackup(node: String, b: Backup) = deleteVolume(node, b.storage, b.volid)
+
+    suspend fun nodeNames(): List<String> = resources().filter { it.kind == "node" }.map { it.name }
 
     // ---- consoles ----
     data class ProxyInfo(val port: Int, val ticket: String, val user: String, val password: String)

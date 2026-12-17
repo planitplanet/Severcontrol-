@@ -35,6 +35,8 @@ fun AppRoot(vm: AppViewModel) {
         ServerForm(vm, editing, onClose = { adding = false; editing = null }, canCancel = servers.isNotEmpty())
         return
     }
+    val detail by vm.detail.collectAsState()
+    if (detail != null) { GuestDetailScreen(vm, detail!!, snack); return }
     val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
     var menu by remember { mutableStateOf(false) }
 

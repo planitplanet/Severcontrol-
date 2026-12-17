@@ -126,6 +126,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         entries.value = f.list(filePath.value); message.value = "Uploaded $name"
     } }
 
+    // ---- guest detail ----
+    val detail = MutableStateFlow<Resource?>(null)
+    val snapshots = MutableStateFlow<List<Snapshot>>(emptyList())
+    val backups = MutableStateFlow<List<Backup>>(emptyList())
+    val backupStorages = MutableStateFlow<List<String>>(emptyList())
+    val rrd = MutableStateFlow<List<RrdPoint>>(emptyList())
+    val guestConfig = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val timeframe = MutableStateFlow("hour")
+    val nodes get() = resources.value.filter { it.kind == "node" }.map { it.name }
+    private val pve get() = be() as? PveBackend
+
+    fun openGuest(r: Resource?) { detail.value = r; snapshots.value = emptyList(); backups.value = emptyList(); rrd.value = emptyList(); guestConfig.value = emptyList()
+        if (r != null) loadDetail() }
+    /** Re-reads the guest so the header reflects power state after an action. */
+    private suspend fun reloadGuest(b: PveBackend) {
+        resources.value = b.resources()
+        detail.value?.let { d -> detail.value = resources.value.firstOrNull { it.id == d.id } ?: d }
+    }
+    fun loadDetail() { val b = pve ?: return; val r = detail.value ?: return; launch {
+        rrd.value = runCatching { b.rrd(r, timeframe.value) }.getOrDefault(emptyList())
+        snapshots.value = runCatching { b.snapshots(r) }.getOrDefault(emptyList())
+        guestConfig.value = runCatching { b.guestConfig(r) }.getOrDefault(emptyList())
+        backupStorages.value = runCatching { b.backupStorages(r.node) }.getOrDefault(emptyList())
+        backups.value = runCatching { b.backups(r) }.getOrDefault(emptyList())
+    } }
+    fun setTimeframe(t: String) { timeframe.value = t; val b = pve ?: return; val r = detail.value ?: return; launch { rrd.value = b.rrd(r, t) } }
+    private fun task(label: String, block: suspend (PveBackend, Resource) -> Any?) { val b = pve ?: return; val r = detail.value ?: return
+        launch { block(b, r); message.value = "$label started"; kotlinx.coroutines.delay(1500); reloadGuest(b); loadDetail() } }
+    fun snapshot(name: String, desc: String, ram: Boolean) = task("Snapshot") { b, r -> b.createSnapshot(r, name, desc, ram) }
+    fun deleteSnapshot(n: String) = task("Delete snapshot") { b, r -> b.deleteSnapshot(r, n) }
+    fun rollback(n: String) = task("Rollback") { b, r -> b.rollback(r, n) }
+    fun migrate(target: String) = task("Migration") { b, r -> b.migrate(r, target) }
+    fun backupNow(storage: String, mode: String) = task("Backup") { b, r -> b.backupNow(r, storage, mode) }
+    fun deleteBackup(bk: Backup) = task("Delete backup") { b, r -> b.deleteBackup(r.node, bk) }
+    fun clone(name: String, full: Boolean, target: String?) { val b = pve ?: return; val r = detail.value ?: return
+        launch { val id = b.nextId(); b.clone(r, id, name, full, target); message.value = "Clone to ID $id started"; kotlinx.coroutines.delay(1500); resources.value = b.resources() } }
+
     // ---- console ----
     val term = MutableStateFlow<TerminalSession?>(null)
     val vnc = MutableStateFlow<VncSession?>(null)

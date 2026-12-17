@@ -79,7 +79,7 @@ fun GuestsScreen(vm: AppViewModel) {
             leadingIcon = { Icon(Icons.Default.Search, null) }, placeholder = { Text("Filter by name or ID") })
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { r ->
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                Card(Modifier.fillMaxWidth().clickable(enabled = r.isGuest && type == ServerType.PROXMOX) { vm.openGuest(r) }) { Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatusDot(r.status)
                         Column(Modifier.weight(1f)) {

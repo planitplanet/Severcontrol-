@@ -1,0 +1,30 @@
+package com.severcontrol
+
+import androidx.compose.ui.graphics.Color
+import com.severcontrol.backend.PveParsers
+import com.severcontrol.ui.ChartSeries
+import com.severcontrol.ui.chartRange
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class GuestTest {
+    @Test fun snapshotsDropCurrentAndSortByTime() {
+        val a = JSONArray("""[{"name":"b","snaptime":20,"parent":"a","description":"x","vmstate":1},{"name":"current","parent":"b"},{"name":"a","snaptime":10}]""")
+        val s = PveParsers.snapshots(a); assertEquals(listOf("a", "b"), s.map { it.name }); assertTrue(s[1].vmstate); assertEquals("a", s[1].parent)
+    }
+    @Test fun rrdKeepsGapsAsNaN() {
+        val p = PveParsers.rrd(JSONArray("""[{"time":1,"cpu":0.5,"mem":100,"maxmem":200},{"time":2}]"""))
+        assertEquals(0.5, p[0].cpu, 0.0); assertTrue(p[1].cpu.isNaN()); assertTrue(p[0].netIn.isNaN())
+    }
+    @Test fun backupsFilterAndSort() {
+        val a = JSONArray("""[{"volid":"s:backup/a","content":"backup","size":5,"ctime":1,"format":"pbs-ct"},{"volid":"s:iso/x","content":"iso"},{"volid":"s:backup/b","content":"backup","ctime":9}]""")
+        assertEquals(listOf("s:backup/b", "s:backup/a"), PveParsers.backups(a, "s").map { it.volid })
+    }
+    @Test fun configIsSorted() { assertEquals(listOf("a", "b"), PveParsers.config(JSONObject("""{"b":1,"a":"x"}""")).map { it.first }) }
+    @Test fun chartRangeHandlesGapsAndEmpty() {
+        assertEquals(0.0 to 1.0, chartRange(listOf(ChartSeries("x", Color.Red, listOf(Double.NaN)))))
+        assertEquals(0.0 to 7.0, chartRange(listOf(ChartSeries("x", Color.Red, listOf(3.0, Double.NaN, 7.0)))))
+    }
+}
