@@ -79,7 +79,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val filePath = MutableStateFlow("/")
     val entries = MutableStateFlow<List<FileEntry>>(emptyList())
     private var files: FileBackend? = null
-    val canWrite get() = files?.canWrite == true
+    val caps get() = files?.caps ?: FileCaps.NONE
 
     fun sourcesFor(): List<FileSource> {
         val c = active ?: return emptyList()
@@ -103,8 +103,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is FileSource.Lxc -> LxcFiles(SshConnection(hostFor(s.node), c.sshUser, c.sshPassword, tofu), s.vmid)
             is FileSource.GuestSftp -> SftpFiles(SshConnection(s.host, c.sshUser, c.sshPassword, tofu))
             FileSource.Nas -> when (b) {
-                is TrueNasBackend -> NasFiles { b.listDir(it.ifEmpty { "/mnt" }) }
-                is SynologyBackend -> NasFiles { b.listDir(it) }
+                is NasOps -> NasFiles(b)
                 else -> null
             }
         }

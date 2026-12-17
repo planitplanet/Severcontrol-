@@ -23,6 +23,10 @@ class Failover(private val urls: List<String>, private val stickyMs: Long = 30_0
                 val r = op(urls[i])
                 if (i != good || !sticky) { good = i; goodSince = now() }
                 return r
+            } catch (e: ApiException) {
+                // The server answered. 4xx (bad credentials, not found) would be the same everywhere, so don't mask it; 5xx may be a sick node.
+                if (e.code < 500) throw e
+                last = e; if (good == i) good = -1
             } catch (e: IOException) {
                 last = e
                 if (good == i) good = -1

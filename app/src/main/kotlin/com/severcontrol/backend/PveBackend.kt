@@ -25,8 +25,8 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
         else ticket?.let { header("Cookie", "PVEAuthCookie=$it"); csrf?.let { c -> header("CSRFPreventionToken", c) } }
     }
 
-    private suspend fun call(method: String, path: String, form: Map<String, String>? = null): Any? =
-        failover.run { base ->
+    private suspend fun call(method: String, path: String, form: Map<String, String>? = null): Any? {
+        suspend fun once(): Any? = failover.run { base ->
             if (!hasToken && ticket == null) login(base)
             val b = Request.Builder().url("$base/api2/json/$path").auth()
             when (method) {
@@ -34,12 +34,13 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
                 "POST" -> b.post(FormBody.Builder().apply { form?.forEach { (k, v) -> add(k, v) } }.build())
                 "DELETE" -> b.delete()
             }
-            val txt = try { Http.exec(client, b.build()) } catch (e: com.severcontrol.net.ApiException) {
-                if (e.code == 401 && !hasToken) { ticket = null }   // expired ticket: re-login on next try
-                throw e
-            }
-            JSONObject(txt).opt("data")
+            JSONObject(Http.exec(client, b.build())).opt("data")
         }
+        return try { once() } catch (e: com.severcontrol.net.ApiException) {
+            // Tickets expire after ~2 h: log in again once and retry.
+            if (e.code == 401 && !hasToken) { ticket = null; once() } else throw e
+        }
+    }
 
     override suspend fun test(): String =
         (call("GET", "version") as JSONObject).let { "Proxmox VE ${it.optString("version")}" }

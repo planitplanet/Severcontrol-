@@ -16,6 +16,22 @@ interface ServerBackend {
     val canControl: Boolean get() = true
 }
 
+/** File operations a NAS backend supports. Unsupported ones throw [UnsupportedOperationException]. */
+data class FileCaps(val download: Boolean = false, val upload: Boolean = false, val delete: Boolean = false,
+                    val mkdir: Boolean = false, val rename: Boolean = false, val edit: Boolean = false) {
+    companion object { val NONE = FileCaps(); val ALL = FileCaps(true, true, true, true, true, true) }
+}
+
+interface NasOps {
+    val caps: FileCaps
+    suspend fun listDir(path: String): List<FileEntry>
+    suspend fun download(path: String, out: java.io.OutputStream)
+    suspend fun upload(dir: String, name: String, input: java.io.InputStream)
+    suspend fun delete(path: String)
+    suspend fun mkdir(path: String)
+    suspend fun rename(path: String, newName: String)
+}
+
 fun ServerConfig.backend(): ServerBackend = when (type) {
     ServerType.PROXMOX -> PveBackend(this)
     ServerType.TRUENAS -> TrueNasBackend(this)

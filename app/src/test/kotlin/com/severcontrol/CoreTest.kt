@@ -91,3 +91,11 @@ class TofuTest {
         store.remove("h:22"); assertTrue(v.verify("h", 22, k2))   // forgetting allows re-trust
     }
 }
+
+class FailoverHttpTest {
+    @Test fun clientErrorsPropagateButServerErrorsFailOver() = runBlocking {
+        val f = Failover(listOf("a", "b"))
+        try { f.run<String> { throw com.severcontrol.net.ApiException(401, "no") }; fail() } catch (e: com.severcontrol.net.ApiException) { assertEquals(401, e.code) }
+        assertEquals("b", Failover(listOf("a", "b")).run { if (it == "a") throw com.severcontrol.net.ApiException(502, "bad gateway") else it })
+    }
+}

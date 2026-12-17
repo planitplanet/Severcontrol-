@@ -141,9 +141,9 @@ fun FilesScreen(vm: AppViewModel) {
             DropdownMenu(menu, { menu = false }) { vm.sourcesFor().forEach { s -> DropdownMenuItem({ Text(s.label) }, { menu = false; vm.openSource(s) }) } }
             Spacer(Modifier.weight(1f))
             if (src != null) IconButton(vm::refreshFiles) { Icon(Icons.Default.Refresh, "Refresh files") }
-            if (src != null && vm.canWrite) {
-                IconButton({ newDir = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
-                IconButton({ picker.launch(arrayOf("*/*")) }) { Icon(Icons.Default.Upload, "Upload") }
+            if (src != null && (vm.caps.mkdir || vm.caps.upload)) {
+                if (vm.caps.mkdir) IconButton({ newDir = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
+                if (vm.caps.upload) IconButton({ picker.launch(arrayOf("*/*")) }) { Icon(Icons.Default.Upload, "Upload") }
             }
         }
         if (src != null) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,10 +157,10 @@ fun FilesScreen(vm: AppViewModel) {
                     supportingContent = { if (!e.isDir) Text(fmtBytes(e.size)) },
                     leadingContent = { Icon(if (e.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
                     trailingContent = { Row {
-                        if (!e.isDir && vm.canWrite) IconButton({ vm.openText(e) }) { Icon(Icons.Default.Edit, "View or edit") }
-                        if (!e.isDir && src !is FileSource.PveStorage) IconButton({ pending = e; saver.launch(e.name) }) { Icon(Icons.Default.Download, "Download") }
-                        if (vm.canWrite) IconButton({ renaming = e }) { Icon(Icons.Default.DriveFileRenameOutline, "Rename") }
-                        if (vm.canWrite || src is FileSource.PveStorage) IconButton({ del = e }) { Icon(Icons.Default.Delete, "Delete") }
+                        if (!e.isDir && vm.caps.edit) IconButton({ vm.openText(e) }) { Icon(Icons.Default.Edit, "View or edit") }
+                        if (!e.isDir && vm.caps.download) IconButton({ pending = e; saver.launch(e.name) }) { Icon(Icons.Default.Download, "Download") }
+                        if (vm.caps.rename) IconButton({ renaming = e }) { Icon(Icons.Default.DriveFileRenameOutline, "Rename") }
+                        if (vm.caps.delete) IconButton({ del = e }) { Icon(Icons.Default.Delete, "Delete") }
                     } },
                     modifier = Modifier.clickable(enabled = e.isDir) { vm.cd(e.path) },
                 )

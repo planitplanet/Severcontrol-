@@ -10,7 +10,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 interface FileBackend {
-    val canWrite: Boolean
+    val caps: FileCaps
     suspend fun list(path: String): List<FileEntry>
     suspend fun download(path: String, out: OutputStream)
     suspend fun upload(dir: String, name: String, input: InputStream)
@@ -44,7 +44,7 @@ class SshConnection(private val host: String, private val user: String, private 
 }
 
 class SftpFiles(private val ssh: SshConnection) : FileBackend {
-    override val canWrite = true
+    override val caps = FileCaps.ALL
     override suspend fun list(path: String) = ssh.use { c ->
         c.newSFTPClient().use { s ->
             s.ls(path).filter { it.name != "." && it.name != ".." }
@@ -70,7 +70,7 @@ class SftpFiles(private val ssh: SshConnection) : FileBackend {
 
 /** LXC containers have no SFTP; everything goes through `pct exec` on the node. */
 class LxcFiles(private val ssh: SshConnection, private val vmid: Int) : FileBackend {
-    override val canWrite = true
+    override val caps = FileCaps.ALL
     private fun pct(cmd: String) = "pct exec $vmid -- sh -c ${shq(cmd)}"
 
     private fun SSHClient.run(cmd: String): ByteArray = startSession().use { s ->
@@ -105,7 +105,7 @@ class LxcFiles(private val ssh: SshConnection, private val vmid: Int) : FileBack
 
 /** Proxmox storage contents (ISOs, backups, templates) through the API; "/" lists storages. */
 class PveStorageFiles(private val pve: PveBackend, private val node: String) : FileBackend {
-    override val canWrite = false
+    override val caps = FileCaps(delete = true)
     override suspend fun list(path: String): List<FileEntry> {
         val storage = path.trim('/').substringBefore('/')
         if (storage.isEmpty()) return pve.resources().filter { it.kind == "storage" && it.node == node }
@@ -123,12 +123,12 @@ class PveStorageFiles(private val pve: PveBackend, private val node: String) : F
     override suspend fun rename(path: String, newName: String) { throw UnsupportedOperationException() }
 }
 
-class NasFiles(private val ls: suspend (String) -> List<FileEntry>) : FileBackend {
-    override val canWrite = false
-    override suspend fun list(path: String) = ls(path)
-    override suspend fun download(path: String, out: OutputStream) { throw UnsupportedOperationException() }
-    override suspend fun upload(dir: String, name: String, input: InputStream) { throw UnsupportedOperationException() }
-    override suspend fun delete(path: String) { throw UnsupportedOperationException() }
-    override suspend fun mkdir(path: String) { throw UnsupportedOperationException() }
-    override suspend fun rename(path: String, newName: String) { throw UnsupportedOperationException() }
+class NasFiles(private val ops: NasOps) : FileBackend {
+    override val caps get() = ops.caps
+    override suspend fun list(path: String) = ops.listDir(path)
+    override suspend fun download(path: String, out: OutputStream) = ops.download(path, out)
+    override suspend fun upload(dir: String, name: String, input: InputStream) = ops.upload(dir, name, input)
+    override suspend fun delete(path: String) = ops.delete(path)
+    override suspend fun mkdir(path: String) = ops.mkdir(path)
+    override suspend fun rename(path: String, newName: String) = ops.rename(path, newName)
 }
