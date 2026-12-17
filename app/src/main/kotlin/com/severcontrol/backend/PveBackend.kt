@@ -91,4 +91,22 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
     suspend fun deleteVolume(node: String, storage: String, volid: String) {
         call("DELETE", "nodes/$node/storage/$storage/content/${java.net.URLEncoder.encode(volid, "UTF-8")}")
     }
+
+    // ---- consoles ----
+    data class ProxyInfo(val port: Int, val ticket: String, val user: String, val password: String)
+
+    /** Opens a terminal (`node`, `lxc`, or serial `qemu`) or VNC (`vnc`) websocket. Returns the socket and the proxy info. */
+    suspend fun openConsole(kind: String, node: String, vmid: Int?, listener: okhttp3.WebSocketListener): Pair<okhttp3.WebSocket, ProxyInfo> {
+        val vnc = kind == "vnc"
+        val base = when (kind) { "node" -> "nodes/$node"; "lxc" -> "nodes/$node/lxc/$vmid"; else -> "nodes/$node/qemu/$vmid" }
+        val d = if (vnc) call("POST", "$base/vncproxy", mapOf("websocket" to "1", "generate-password" to "1")) as JSONObject
+                else call("POST", "$base/termproxy") as JSONObject
+        val info = ProxyInfo(d.getString("port").toInt(), d.getString("ticket"), d.optString("user"), d.optString("password", d.getString("ticket")))
+        val ws = failover.run { b ->
+            val wsUrl = b.replaceFirst("http", "ws") + "/api2/json/$base/vncwebsocket?port=${info.port}&vncticket=" +
+                java.net.URLEncoder.encode(info.ticket, "UTF-8")
+            client.newWebSocket(Request.Builder().url(wsUrl).auth().header("Sec-WebSocket-Protocol", "binary").build(), listener)
+        }
+        return ws to info
+    }
 }

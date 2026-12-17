@@ -13,6 +13,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     DASHBOARD("Dashboard", Icons.Default.Dashboard),
     GUESTS("VMs & CTs", Icons.Default.ViewList),
     TASKS("Tasks", Icons.Default.ListAlt),
+    SHELL("Shell", Icons.Default.Terminal),
     FILES("Files", Icons.Default.Folder),
     SETTINGS("Settings", Icons.Default.Settings),
 }
@@ -62,6 +63,7 @@ fun AppRoot(vm: AppViewModel) {
                 Tab.DASHBOARD -> DashboardScreen(vm)
                 Tab.GUESTS -> GuestsScreen(vm)
                 Tab.TASKS -> TasksScreen(vm)
+                Tab.SHELL -> ShellScreen(vm)
                 Tab.FILES -> FilesScreen(vm)
                 Tab.SETTINGS -> SettingsScreen(vm, onAdd = { adding = true }, onEdit = { editing = it })
             }

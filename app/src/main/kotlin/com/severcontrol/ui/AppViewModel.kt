@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.severcontrol.BuildConfig
 import com.severcontrol.addons.*
+import com.severcontrol.console.*
 import com.severcontrol.backend.*
 import com.severcontrol.data.*
 import com.severcontrol.files.*
@@ -124,6 +125,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().contentResolver.openInputStream(uri)!!.use { f.upload(filePath.value, name, it) }
         entries.value = f.list(filePath.value); message.value = "Uploaded $name"
     } }
+
+    // ---- console ----
+    val term = MutableStateFlow<TerminalSession?>(null)
+    val vnc = MutableStateFlow<VncSession?>(null)
+    fun closeConsole() { term.value?.close(); vnc.value?.close(); term.value = null; vnc.value = null }
+    fun openTerminal(kind: String, node: String, vmid: Int?) { val p = be() as? PveBackend ?: return; closeConsole()
+        val t = TerminalSession(p, kind, node, vmid); term.value = t
+        viewModelScope.launch { try { t.connect() } catch (e: Exception) { t.error.value = e.message; t.status.value = ConsoleStatus.ERROR } } }
+    fun openVnc(node: String, vmid: Int) { val p = be() as? PveBackend ?: return; closeConsole()
+        val v = VncSession(p, node, vmid); vnc.value = v
+        viewModelScope.launch { try { v.connect() } catch (e: Exception) { v.error.value = e.message; v.status.value = ConsoleStatus.ERROR } } }
+    override fun onCleared() { closeConsole() }
 
     // ---- updater ----
     val release = MutableStateFlow<Release?>(null)
