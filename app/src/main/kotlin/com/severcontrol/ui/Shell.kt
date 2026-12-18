@@ -72,25 +72,28 @@ fun ShellScreen(vm: AppViewModel) {
             DropdownMenu(menu, { menu = false }) {
                 res.filter { it.kind == "node" }.forEach { n -> DropdownMenuItem({ Text("Node ${n.name} (shell)") }, { menu = false; ensureNotif(); vm.openTerminal("node", n.name, null) }) }
                 res.filter { it.kind == "lxc" && it.running }.forEach { c -> DropdownMenuItem({ Text("CT ${c.vmid} ${c.name} (shell)") }, { menu = false; ensureNotif(); vm.openTerminal("lxc", c.node, c.vmid) }) }
-                res.filter { it.kind == "qemu" && it.running }.forEach { v -> DropdownMenuItem({ Text("VM ${v.vmid} ${v.name} (screen)") }, { menu = false; ensureNotif(); vm.openVnc(v.node, v.vmid ?: 0) }) }
+                res.filter { it.kind == "qemu" && it.running }.forEach { v ->
+                    DropdownMenuItem({ Text("VM ${v.vmid} ${v.name} (screen)") }, { menu = false; ensureNotif(); vm.openVnc(v.node, v.vmid ?: 0) })
+                    DropdownMenuItem({ Text("VM ${v.vmid} ${v.name} (serial, needs serial0)") }, { menu = false; ensureNotif(); vm.openTerminal("qemu", v.node, v.vmid) })
+                }
             }
             Spacer(Modifier.weight(1f))
             if (term != null || vnc != null) IconButton(vm::closeConsole) { Icon(Icons.Default.Close, "Disconnect") }
         }
         when {
             term != null -> TerminalPane(term!!, vm, rememberLayoutInfo())
-            vnc != null -> VncPane(vnc!!)
+            vnc != null -> VncPane(vnc!!, vm)
             else -> Text("Pick a node, container or VM. Containers and nodes open a text shell; VMs open their screen over VNC.", Modifier.padding(16.dp))
         }
     }
 }
 
 @Composable
-private fun StatusLine(status: ConsoleStatus, err: String?) {
+private fun StatusLine(status: ConsoleStatus, err: String?, onReconnect: () -> Unit) {
     when (status) {
         ConsoleStatus.CONNECTING -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        ConsoleStatus.ERROR -> Text(err ?: "Connection error", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
-        ConsoleStatus.CLOSED -> Text("Disconnected", Modifier.padding(8.dp))
+        ConsoleStatus.ERROR -> Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { Text(err ?: "Connection error", color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f)); TextButton(onReconnect) { Text("Reconnect") } }
+        ConsoleStatus.CLOSED -> Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { Text("Disconnected", Modifier.weight(1f)); TextButton(onReconnect) { Text("Reconnect") } }
         else -> {}
     }
 }
@@ -116,7 +119,7 @@ fun TerminalPane(t: TerminalSession, vm: AppViewModel, layout: LayoutInfo) {
 
     Column(Modifier.fillMaxSize()) {
         if (quickEdit) QuickEditor(vm) { quickEdit = false }
-        StatusLine(status, err)
+        StatusLine(status, err, vm::reconnectConsole)
         Box(Modifier.weight(frac ?: 1f).fillMaxWidth().background(Color.Black).onSizeChanged { size = it }.clipToBounds()
             .pointerInput(Unit) { detectDragGestures { _, d -> scroll = (scroll + (d.y / ch).toInt().let { if (it == 0) (if (d.y > 0) 1 else -1) else it }).coerceIn(0, t.screen.scrollback.size) } }
             .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }) {
@@ -188,7 +191,7 @@ fun TerminalPane(t: TerminalSession, vm: AppViewModel, layout: LayoutInfo) {
 private fun Modifier.focusRequesterCompat(f: androidx.compose.ui.focus.FocusRequester) = this.then(Modifier.focusRequester(f))
 
 @Composable
-fun VncPane(v: VncSession) {
+fun VncPane(v: VncSession, vm: AppViewModel) {
     val status by v.status.collectAsState(); val err by v.error.collectAsState(); val frame by v.frame.collectAsState()
     var bmp by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(frame?.seq) {
@@ -200,7 +203,7 @@ fun VncPane(v: VncSession) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     var text by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        StatusLine(status, err)
+        StatusLine(status, err, vm::reconnectConsole)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
             bmp?.let { b ->
                 val scale = minOf(box.width.toFloat() / b.width, box.height.toFloat() / b.height)

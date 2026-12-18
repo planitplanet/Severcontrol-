@@ -27,6 +27,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val loading = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
     val address = MutableStateFlow<String?>(null)
+    /** Set when the last refresh failed, so the UI can show a persistent banner instead of a vanishing toast. */
+    val offline = MutableStateFlow<String?>(null)
 
     private var backend: ServerBackend? = null
     private var backendFor: ServerConfig? = null
@@ -40,18 +42,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loading.value = true
         try { block() } catch (e: Exception) { message.value = e.message ?: e.javaClass.simpleName } finally { loading.value = false }
     }
+    private fun markOfflineOnFail(block: suspend () -> Unit) = launch { try { block() } catch (e: Exception) { offline.value = e.message ?: "Can't reach the server"; throw e } }
 
     fun select(id: String) { activeId.value = id; store.activeId = id; resources.value = emptyList(); tasks.value = emptyList(); refresh() }
 
-    fun refresh() { val b = be() ?: return; launch {
+    fun refresh() { val b = be() ?: return; markOfflineOnFail {
         resources.value = b.resources()
         tasks.value = runCatching { b.tasks() }.getOrDefault(emptyList())
-        address.value = b.currentAddress
+        address.value = b.currentAddress; offline.value = null
     } }
 
     /** Background refresh: no spinner, no error toasts (the next manual refresh reports problems). */
     fun refreshQuiet() { val b = be() ?: return; viewModelScope.launch {
-        runCatching { resources.value = b.resources(); tasks.value = runCatching { b.tasks() }.getOrDefault(tasks.value); address.value = b.currentAddress }
+        runCatching { resources.value = b.resources(); tasks.value = runCatching { b.tasks() }.getOrDefault(tasks.value); address.value = b.currentAddress; offline.value = null }
+            .onFailure { offline.value = it.message ?: "Can't reach the server" }
     } }
 
     fun guestAction(r: Resource, action: String) { val b = be() ?: return; launch {
@@ -232,6 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val term = ConsoleManager.term
     val vnc = ConsoleManager.vnc
     fun closeConsole() = ConsoleManager.closeAll()
+    fun reconnectConsole() { term.value?.let { openTerminal(it.kind, it.node, it.vmid) } ?: vnc.value?.let { openVnc(it.node, it.vmid) } }
     fun openTerminal(kind: String, node: String, vmid: Int?) { val p = be() as? PveBackend ?: return; closeConsole()
         val t = TerminalSession(p, kind, node, vmid); ConsoleManager.term.value = t
         ConsoleManager.title.value = "${active?.name}: " + if (vmid != null) "$kind $vmid" else node

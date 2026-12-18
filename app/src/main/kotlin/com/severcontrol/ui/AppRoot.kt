@@ -48,6 +48,7 @@ fun AppRoot(vm: AppViewModel) {
     val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
     var menu by remember { mutableStateOf(false) }
     val address by vm.address.collectAsState()
+    val offline by vm.offline.collectAsState()
     // Keep the dashboard live while the app is on screen.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(activeId) {
@@ -84,6 +85,10 @@ fun AppRoot(vm: AppViewModel) {
         val paneWidth = maxWidth
         Column(Modifier.fillMaxSize()) {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            offline?.let { msg -> Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Can't reach the server: $msg", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 2); TextButton(vm::refresh) { Text("Retry") }
+                } } }
             when (tab) {
                 Tab.DASHBOARD -> DashboardScreen(vm)
                 Tab.GUESTS -> if (layout.wide) TwoPane(layout, paneWidth, { GuestsScreen(vm) }, {
