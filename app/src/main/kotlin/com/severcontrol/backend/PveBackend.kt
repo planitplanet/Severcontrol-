@@ -11,6 +11,7 @@ class PveBackend(config: ServerConfig) : BaseBackend(config), ServerBackend {
     private var ticket: String? = null
     private var csrf: String? = null
 
+    val usesToken get() = hasToken
     private val hasToken get() = config.tokenId.isNotBlank() && config.tokenSecret.isNotBlank()
 
     private suspend fun login(base: String) {

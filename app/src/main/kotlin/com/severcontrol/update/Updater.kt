@@ -70,9 +70,15 @@ object Updater {
         f
     }
 
-    fun install(ctx: Context, apk: File) {
+    /** Returns false (after opening the system setting) when the user still has to allow installs from this app. */
+    fun install(ctx: Context, apk: File): Boolean {
+        if (!ctx.packageManager.canRequestPackageInstalls()) {
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return false
+        }
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", apk)
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
     }
 }

@@ -6,12 +6,19 @@ import androidx.security.crypto.MasterKey
 import org.json.JSONArray
 
 class ServerStore(context: Context) {
-    private val prefs = EncryptedSharedPreferences.create(
+    private val prefs = open(context)
+
+    private fun create(context: Context) = EncryptedSharedPreferences.create(
         context, "servers",
         MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
+
+    /** The Keystore key can become unusable (restore from backup, some OEM bugs). Rather than crash on every launch, start with an empty list. */
+    private fun open(context: Context) = try { create(context) } catch (e: Exception) {
+        context.deleteSharedPreferences("servers"); create(context)
+    }
 
     fun load(): List<ServerConfig> {
         val raw = prefs.getString("list", null) ?: return emptyList()

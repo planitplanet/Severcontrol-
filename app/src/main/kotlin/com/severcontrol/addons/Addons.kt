@@ -56,6 +56,7 @@ class AddonManager(private val ctx: Context, private val serversJson: () -> Stri
         val manifestTxt = Http.exec(c, Request.Builder().url(raw("manifest.json")).build())
         val m = AddonManifest.parse(manifestTxt)
         val js = Http.exec(c, Request.Builder().url(raw("main.js")).build())
+        require(js.length <= 256 * 1024 && manifestTxt.length <= 16 * 1024) { "Add-on files are too large" }
         File(root, m.id).apply { mkdirs() }.also {
             File(it, "manifest.json").writeText(manifestTxt); File(it, "main.js").writeText(js)
         }

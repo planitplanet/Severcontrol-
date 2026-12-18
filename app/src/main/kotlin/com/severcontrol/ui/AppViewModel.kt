@@ -235,18 +235,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- console (sessions live in ConsoleManager so they survive leaving the app) ----
     val term = ConsoleManager.term
     val vnc = ConsoleManager.vnc
+    private fun consoleHint(p: PveBackend, e: Exception) =
+        (e.message ?: e.javaClass.simpleName) + if (p.usesToken) "\nSome Proxmox versions refuse consoles for API tokens. If this keeps failing, edit the server and use username + password." else ""
     fun closeConsole() = ConsoleManager.closeAll()
     fun reconnectConsole() { term.value?.let { openTerminal(it.kind, it.node, it.vmid) } ?: vnc.value?.let { openVnc(it.node, it.vmid) } }
     fun openTerminal(kind: String, node: String, vmid: Int?) { val p = be() as? PveBackend ?: return; closeConsole()
         val t = TerminalSession(p, kind, node, vmid); ConsoleManager.term.value = t
         ConsoleManager.title.value = "${active?.name}: " + if (vmid != null) "$kind $vmid" else node
         ConsoleService.start(getApplication())
-        ConsoleManager.scope.launch { try { t.connect() } catch (e: Exception) { t.error.value = e.message; t.status.value = ConsoleStatus.ERROR } } }
+        ConsoleManager.scope.launch { try { t.connect() } catch (e: Exception) { t.error.value = consoleHint(p, e); t.status.value = ConsoleStatus.ERROR } } }
     fun openVnc(node: String, vmid: Int) { val p = be() as? PveBackend ?: return; closeConsole()
         val v = VncSession(p, node, vmid); ConsoleManager.vnc.value = v
         ConsoleManager.title.value = "${active?.name}: VM $vmid screen"
         ConsoleService.start(getApplication())
-        ConsoleManager.scope.launch { try { v.connect() } catch (e: Exception) { v.error.value = e.message; v.status.value = ConsoleStatus.ERROR } } }
+        ConsoleManager.scope.launch { try { v.connect() } catch (e: Exception) { v.error.value = consoleHint(p, e); v.status.value = ConsoleStatus.ERROR } } }
 
     // ---- quick commands ----
     private val quickStore = QuickCommandStore(app)
@@ -264,7 +266,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun installUpdate() { val r = release.value ?: return; launch {
         updateProgress.value = 0f
-        try { val f = Updater.download(getApplication(), r) { updateProgress.value = it }; Updater.install(getApplication(), f) }
+        try { val f = Updater.download(getApplication(), r) { updateProgress.value = it }
+            if (!Updater.install(getApplication(), f)) message.value = "Allow installs from Severcontrol in the settings screen that just opened, then tap Install again." }
         finally { updateProgress.value = null }
     } }
 
