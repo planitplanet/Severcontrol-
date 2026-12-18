@@ -83,7 +83,7 @@ fun ServerForm(vm: AppViewModel, existing: ServerConfig?, onClose: () -> Unit, c
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(trust, { trust = it }); Spacer(Modifier.width(8.dp)); Text("Trust self-signed certificate")
+                Switch(trust, { trust = it }); Spacer(Modifier.width(8.dp)); Text("Trust self-signed certificate (pinned on first use)")
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
@@ -101,6 +101,7 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
     val release by vm.release.collectAsState()
     val progress by vm.updateProgress.collectAsState()
     val hosts by vm.sshHosts.collectAsState()
+    val pins by vm.certPins.collectAsState()
     var toDelete by remember { mutableStateOf<ServerConfig?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,6 +121,14 @@ fun SettingsScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ServerConfig) -
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(h.key); Text(h.value, style = MaterialTheme.typography.labelSmall) }
                 TextButton({ vm.forgetHost(h.key) }) { Text("Forget") }
+            }
+        }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Pinned certificates", style = MaterialTheme.typography.titleMedium)
+            Text("Servers set to trust self-signed certificates are pinned on first connect. A different certificate is refused until you forget the pin.", style = MaterialTheme.typography.labelSmall) }
+        items(pins.entries.toList(), key = { "pin-" + it.key }) { h ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(h.key); Text(h.value, style = MaterialTheme.typography.labelSmall) }
+                TextButton({ vm.forgetPin(h.key) }) { Text("Forget") }
             }
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("Updates", style = MaterialTheme.typography.titleMedium) }

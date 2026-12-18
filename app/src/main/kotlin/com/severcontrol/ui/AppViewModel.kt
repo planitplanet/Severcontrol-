@@ -74,6 +74,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val knownHosts = PrefsKnownHosts(app)
     private val tofu = TofuVerifier(knownHosts)
     val sshHosts = MutableStateFlow(knownHosts.all())
+    val certPins = MutableStateFlow(com.severcontrol.net.Pins.store?.all() ?: emptyMap())
+    fun forgetPin(id: String) { com.severcontrol.net.Pins.store?.remove(id); certPins.value = com.severcontrol.net.Pins.store?.all() ?: emptyMap() }
     fun forgetHost(id: String) { knownHosts.remove(id); sshHosts.value = knownHosts.all() }
     val fileSource = MutableStateFlow<FileSource?>(null)
     val filePath = MutableStateFlow("/")

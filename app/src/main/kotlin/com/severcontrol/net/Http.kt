@@ -8,11 +8,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 class ApiException(val code: Int, msg: String) : IOException("HTTP $code: $msg")
 
@@ -22,14 +20,11 @@ object Http {
             .connectTimeout(connectSeconds, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
         if (trustAll) {
-            // Opt-in per server for self-signed homelab certificates.
-            val tm = object : X509TrustManager {
-                override fun checkClientTrusted(c: Array<X509Certificate>, a: String) {}
-                override fun checkServerTrusted(c: Array<X509Certificate>, a: String) {}
-                override fun getAcceptedIssuers() = arrayOf<X509Certificate>()
-            }
+            // Self-signed servers: pin each host:port's certificate on first use instead of trusting anything.
+            val store = Pins.store ?: throw IllegalStateException("Certificate pin store not initialised")
+            val tm = PinningTrustManager(store)
             val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), SecureRandom()) }
-            b.sslSocketFactory(ctx.socketFactory, tm).hostnameVerifier { _, _ -> true }
+            b.sslSocketFactory(ctx.socketFactory, tm).hostnameVerifier { _, _ -> true }   // identity is the pinned certificate
         }
         return b.build()
     }

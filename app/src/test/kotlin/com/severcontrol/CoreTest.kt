@@ -99,3 +99,19 @@ class FailoverHttpTest {
         assertEquals("b", Failover(listOf("a", "b")).run { if (it == "a") throw com.severcontrol.net.ApiException(502, "bad gateway") else it })
     }
 }
+
+class PinTest {
+    private class Mem : com.severcontrol.net.PinStore {
+        val m = mutableMapOf<String, String>()
+        override fun get(id: String) = m[id]; override fun put(id: String, fingerprint: String) { m[id] = fingerprint }
+        override fun remove(id: String) { m.remove(id) }; override fun all() = m.toMap()
+    }
+    @Test fun pinsFirstThenRejectsChange() {
+        val s = Mem(); val a = byteArrayOf(1, 2, 3); val b = byteArrayOf(9, 9)
+        com.severcontrol.net.PinPolicy.verify("h:8006", a, s); com.severcontrol.net.PinPolicy.verify("h:8006", a, s)
+        try { com.severcontrol.net.PinPolicy.verify("h:8006", b, s); fail() } catch (e: java.security.cert.CertificateException) { assertTrue(e.message!!.contains("changed")) }
+        com.severcontrol.net.PinPolicy.verify("other:8006", b, s)          // other nodes have their own certs
+        s.remove("h:8006"); com.severcontrol.net.PinPolicy.verify("h:8006", b, s)
+    }
+    @Test fun fingerprintFormat() { val f = com.severcontrol.net.PinPolicy.fingerprint(byteArrayOf(1)); assertEquals(95, f.length); assertEquals(f.uppercase(), f) }
+}
