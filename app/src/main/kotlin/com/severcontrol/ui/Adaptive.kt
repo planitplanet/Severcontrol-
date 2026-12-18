@@ -13,12 +13,16 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 
 /** What the window looks like. [hingeLeft]/[hingeRight] (dp) are set when a vertical fold splits the screen into two panes. */
-data class LayoutInfo(val wide: Boolean, val hingeLeft: Float? = null, val hingeRight: Float? = null, val tabletop: Boolean = false)
+data class LayoutInfo(val wide: Boolean, val hingeLeft: Float? = null, val hingeRight: Float? = null, val tabletop: Boolean = false, val hingeTopFraction: Float? = null)
 
 object Adaptive {
     const val WIDE_DP = 600
     /** Wide when there is room for two panes, or a fold physically separates the screen. */
     fun isWide(widthDp: Int, foldSeparates: Boolean) = widthDp >= WIDE_DP || foldSeparates
+
+    /** Share of the window height above a horizontal hinge, clamped so neither half collapses. Null if unusable. */
+    fun tabletopFraction(hingeTopDp: Float, windowHeightDp: Float): Float? =
+        if (windowHeightDp <= 0f || hingeTopDp <= 0f || hingeTopDp >= windowHeightDp) null else (hingeTopDp / windowHeightDp).coerceIn(0.25f, 0.75f)
 
     /** Pane widths for a vertical hinge. Panes never draw under the hinge. Returns null when there is no usable hinge. */
     fun split(totalDp: Float, hingeLeft: Float?, hingeRight: Float?): Pair<Float, Float>? {
@@ -41,7 +45,8 @@ fun rememberLayoutInfo(): LayoutInfo {
     val separates = f != null && f.isSeparating
     val wide = Adaptive.isWide(cfg.screenWidthDp, separates && vertical)
     val tabletop = f != null && f.state == FoldingFeature.State.HALF_OPENED && f.orientation == FoldingFeature.Orientation.HORIZONTAL
-    return if (f != null && separates && vertical) with(density) { LayoutInfo(wide, f.bounds.left.toDp().value, f.bounds.right.toDp().value, tabletop) } else LayoutInfo(wide, tabletop = tabletop)
+    val topFrac = if (tabletop && f != null) with(density) { Adaptive.tabletopFraction(f.bounds.top.toDp().value, cfg.screenHeightDp.toFloat()) } else null
+    return if (f != null && separates && vertical) with(density) { LayoutInfo(wide, f.bounds.left.toDp().value, f.bounds.right.toDp().value, tabletop) } else LayoutInfo(wide, tabletop = tabletop, hingeTopFraction = topFrac)
 }
 
 /** Two panes side by side, split around the hinge when there is one. */

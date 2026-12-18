@@ -23,7 +23,7 @@ Kotlin + Compose rewrite of ProxFold 0.1.0-debug (a Proxmox VE client). Package 
 Nothing here has been run on a device or against a real server. Expect bugs, especially in the console, NAS backends and add-ons.
 
 ## Not ported / not done
-Tabletop-posture layout (half-open horizontal fold is detected but not used), TrueNAS delete/rename (no REST API), DSM and TrueNAS endpoints are written from API docs and untested against real servers, Proxmox VM serial terminals.
+Tabletop posture only covers the terminal (the VNC screen is not split), TrueNAS delete/rename (no REST API), DSM and TrueNAS endpoints are written from API docs and untested against real servers, Proxmox VM serial terminals.
 
 ## Add-on format
 Repo root holds `manifest.json` and `main.js`. See `examples/hello-addon`.

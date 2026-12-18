@@ -78,7 +78,7 @@ fun ShellScreen(vm: AppViewModel) {
             if (term != null || vnc != null) IconButton(vm::closeConsole) { Icon(Icons.Default.Close, "Disconnect") }
         }
         when {
-            term != null -> TerminalPane(term!!, vm)
+            term != null -> TerminalPane(term!!, vm, rememberLayoutInfo())
             vnc != null -> VncPane(vnc!!)
             else -> Text("Pick a node, container or VM. Containers and nodes open a text shell; VMs open their screen over VNC.", Modifier.padding(16.dp))
         }
@@ -96,7 +96,8 @@ private fun StatusLine(status: ConsoleStatus, err: String?) {
 }
 
 @Composable
-fun TerminalPane(t: TerminalSession, vm: AppViewModel) {
+fun TerminalPane(t: TerminalSession, vm: AppViewModel, layout: LayoutInfo) {
+    val frac = if (layout.tabletop) layout.hingeTopFraction else null
     val quick by vm.quick.collectAsState()
     var quickMenu by remember { mutableStateOf(false) }
     var quickEdit by remember { mutableStateOf(false) }
@@ -116,7 +117,7 @@ fun TerminalPane(t: TerminalSession, vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         if (quickEdit) QuickEditor(vm) { quickEdit = false }
         StatusLine(status, err)
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).onSizeChanged { size = it }.clipToBounds()
+        Box(Modifier.weight(frac ?: 1f).fillMaxWidth().background(Color.Black).onSizeChanged { size = it }.clipToBounds()
             .pointerInput(Unit) { detectDragGestures { _, d -> scroll = (scroll + (d.y / ch).toInt().let { if (it == 0) (if (d.y > 0) 1 else -1) else it }).coerceIn(0, t.screen.scrollback.size) } }
             .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }) {
             Canvas(Modifier.fillMaxSize()) {
@@ -148,6 +149,7 @@ fun TerminalPane(t: TerminalSession, vm: AppViewModel) {
                 }
             }
         }
+        Column(if (frac != null) Modifier.weight(1f - frac) else Modifier) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
             Box {
                 AssistChip({ quickMenu = true }, { Text("Quick") }, leadingIcon = { Icon(Icons.Default.Bolt, null) })
@@ -179,6 +181,7 @@ fun TerminalPane(t: TerminalSession, vm: AppViewModel) {
         }, singleLine = true, placeholder = { Text("Type here, Enter to send") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onSend = { send("\r"); text = "" }))
+        }
     }
 }
 

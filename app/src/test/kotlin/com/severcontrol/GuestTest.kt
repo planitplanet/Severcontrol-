@@ -72,3 +72,11 @@ class AdaptiveTest {
         assertEquals(500f to 500f, com.severcontrol.ui.Adaptive.split(1040f, 500f, 540f)); assertNull(com.severcontrol.ui.Adaptive.split(1000f, null, null)); assertNull(com.severcontrol.ui.Adaptive.split(1000f, 600f, 500f))
     }
 }
+
+class TabletopTest {
+    @Test fun fractionClampedAndValidated() {
+        assertEquals(0.5f, com.severcontrol.ui.Adaptive.tabletopFraction(400f, 800f)!!, 0.001f)
+        assertEquals(0.25f, com.severcontrol.ui.Adaptive.tabletopFraction(50f, 800f)!!, 0.001f)
+        assertNull(com.severcontrol.ui.Adaptive.tabletopFraction(0f, 800f)); assertNull(com.severcontrol.ui.Adaptive.tabletopFraction(900f, 800f))
+    }
+}
