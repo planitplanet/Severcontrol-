@@ -26,6 +26,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tasks = MutableStateFlow<List<TaskInfo>>(emptyList())
     val loading = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
+    val address = MutableStateFlow<String?>(null)
 
     private var backend: ServerBackend? = null
     private var backendFor: ServerConfig? = null
@@ -45,6 +46,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() { val b = be() ?: return; launch {
         resources.value = b.resources()
         tasks.value = runCatching { b.tasks() }.getOrDefault(emptyList())
+        address.value = b.currentAddress
+    } }
+
+    /** Background refresh: no spinner, no error toasts (the next manual refresh reports problems). */
+    fun refreshQuiet() { val b = be() ?: return; viewModelScope.launch {
+        runCatching { resources.value = b.resources(); tasks.value = runCatching { b.tasks() }.getOrDefault(tasks.value); address.value = b.currentAddress }
     } }
 
     fun guestAction(r: Resource, action: String) { val b = be() ?: return; launch {

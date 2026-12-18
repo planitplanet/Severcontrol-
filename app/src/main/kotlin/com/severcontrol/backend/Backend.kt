@@ -14,6 +14,8 @@ interface ServerBackend {
     /** Other addresses of the same system, discovered from the server itself. */
     suspend fun discoverAddresses(): List<String> = emptyList()
     val canControl: Boolean get() = true
+    /** Address currently in use (shows failover working); null until the first successful call. */
+    val currentAddress: String? get() = null
 }
 
 /** File operations a NAS backend supports. Unsupported ones throw [UnsupportedOperationException]. */
@@ -39,6 +41,7 @@ fun ServerConfig.backend(): ServerBackend = when (type) {
 }
 
 abstract class BaseBackend(final override val config: ServerConfig) : ServerBackend {
+    override val currentAddress: String? get() = failover.current
     protected val client = Http.client(config.trustSelfSigned)
     val failover = Failover(config.urls)
 }

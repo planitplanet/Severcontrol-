@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,13 +47,22 @@ fun AppRoot(vm: AppViewModel) {
     if (detail != null && !layout.wide) { GuestDetailScreen(vm, detail!!, snack); return }
     val active = servers.firstOrNull { it.id == activeId } ?: servers.first()
     var menu by remember { mutableStateOf(false) }
+    val address by vm.address.collectAsState()
+    // Keep the dashboard live while the app is on screen.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(activeId) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { kotlinx.coroutines.delay(15_000); vm.refreshQuiet() } }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             TopAppBar(
                 title = {
-                    TextButton(onClick = { menu = true }) { Text(active.name); Icon(Icons.Default.ArrowDropDown, null) }
+                    Column {
+                        TextButton(onClick = { menu = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(active.name); Icon(Icons.Default.ArrowDropDown, null) }
+                        address?.let { Text(it.substringAfter("://") + if (active.urls.size > 1) "  (${active.urls.indexOf(it) + 1} of ${active.urls.size})" else "", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 8.dp)) }
+                    }
                     DropdownMenu(menu, { menu = false }) {
                         servers.forEach { s -> DropdownMenuItem({ Text("${s.name} · ${s.type.label}") }, { menu = false; vm.select(s.id) }) }
                     }

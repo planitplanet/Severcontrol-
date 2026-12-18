@@ -46,3 +46,9 @@ Debug builds from other machines are signed with different keys and cannot updat
 
 ## Build
 `ANDROID_HOME=<sdk> gradle :app:assembleDebug` and `gradle :app:testDebugUnitTest`.
+
+## Security notes
+- Server credentials are stored with AndroidX EncryptedSharedPreferences. Add-ons never receive them.
+- Self-signed servers: the leaf certificate is pinned per host:port on first connect; a changed certificate is refused (Settings > Pinned certificates).
+- SSH: host keys are trusted on first use (Settings > SSH hosts).
+- Cleartext http:// addresses are allowed for homelab use; prefer https.
